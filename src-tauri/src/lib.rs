@@ -964,8 +964,8 @@ use tray::{login_enabled, set_login_enabled};
 
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-fn login_enabled() -> Result<bool, String> {
-    Err("Open at Login is currently available on macOS.".into())
+fn login_enabled() -> Option<bool> {
+    None
 }
 
 #[cfg(not(target_os = "macos"))]

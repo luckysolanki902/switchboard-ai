@@ -21,14 +21,18 @@ const TRAY: &str = "profiles";
 #[derive(Default)]
 struct MenuRefresh(tauri::async_runtime::Mutex<()>);
 
+#[derive(Default)]
+struct LoginUpdate(tauri::async_runtime::Mutex<()>);
+
 pub(super) fn setup(app: &AppHandle, start_hidden: bool) -> Result<(), Box<dyn Error>> {
     app.manage(MenuRefresh::default());
+    app.manage(LoginUpdate::default());
     let tray = TrayIconBuilder::with_id(TRAY)
         .icon_templated(tray_mark())
         .tooltip("Switchboard AI")
         .on_menu_event(|app, event| handle_event(app, event.id().as_ref()))
         .build(app)?;
-    install_menu(&tray, Vec::new(), AppLabels::new(), Vec::new())?;
+    install_menu(&tray, Vec::new(), AppLabels::new(), Vec::new(), None)?;
     if start_hidden {
         if let Some(window) = app.get_webview_window("main") {
             window.hide()?;
@@ -73,15 +77,17 @@ async fn refresh_menu(app: &AppHandle) -> Result<(), String> {
         Ok((read(root)?, read_app_labels(root)?))
     })
     .await?;
-    let installed = tauri::async_runtime::spawn_blocking(|| {
-        Provider::ALL
+    let handle = app.clone();
+    let (installed, login) = tauri::async_runtime::spawn_blocking(move || {
+        let installed = Provider::ALL
             .into_iter()
             .filter(|provider| provider_availability(*provider) == "detected")
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (installed, login_enabled(handle).ok())
     })
     .await
     .map_err(|error| error.to_string())?;
-    install_menu(&tray, profiles, labels, installed)
+    install_menu(&tray, profiles, labels, installed, login)
 }
 
 fn install_menu(
@@ -89,9 +95,11 @@ fn install_menu(
     profiles: Vec<Profile>,
     labels: AppLabels,
     installed: Vec<Provider>,
+    login: Option<bool>,
 ) -> Result<(), String> {
     tray.with_inner_tray_icon(move |native| {
-        let menu = build_menu(&profiles, &labels, &installed).map_err(|error| error.to_string())?;
+        let menu =
+            build_menu(&profiles, &labels, &installed, login).map_err(|error| error.to_string())?;
         // SAFETY: Muda owns this NSMenu for the lifetime of menu. Tauri runs this callback
         // on the main thread and tray-icon will present the same NSMenu.
         let appkit_menu = unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }
@@ -114,6 +122,7 @@ fn build_menu(
     profiles: &[Profile],
     labels: &AppLabels,
     installed: &[Provider],
+    login: Option<bool>,
 ) -> Result<Menu, Box<dyn Error>> {
     let menu = Menu::new();
     let visibility = Submenu::new("Show or Hide Profiles", true);
@@ -169,13 +178,20 @@ fn build_menu(
         menu.append(&visibility)?;
         menu.append(&PredefinedMenuItem::separator())?;
     }
-    for (id, title) in [
-        ("workspace", "Open Switchboard"),
-        ("settings", "Settings…"),
-        ("quit", "Quit Switchboard"),
-    ] {
-        menu.append(&MenuItem::with_id(id, title, true, None))?;
-    }
+    menu.append(&MenuItem::with_id(
+        "workspace",
+        "Open Switchboard",
+        true,
+        None,
+    ))?;
+    menu.append(&CheckMenuItem::with_id(
+        "login",
+        "Open at Login",
+        login.is_some(),
+        login.unwrap_or(false),
+        None,
+    ))?;
+    menu.append(&MenuItem::with_id("quit", "Quit Switchboard", true, None))?;
     Ok(menu)
 }
 
@@ -211,10 +227,6 @@ fn handle_event(app: &AppHandle, id: &str) {
     match id {
         "quit" => app.exit(0),
         "workspace" => show_workspace(app),
-        "settings" => {
-            show_workspace(app);
-            let _ = app.emit("show-settings", ());
-        }
         _ => {
             let app = app.clone();
             let id = id.to_owned();
@@ -229,6 +241,10 @@ fn handle_event(app: &AppHandle, id: &str) {
 }
 
 async fn run_action(app: &AppHandle, id: &str) -> Result<(), String> {
+    if id == "login" {
+        change_login(app, None).await?;
+        return Ok(());
+    }
     let Some((action, target)) = id.split_once(':') else {
         return Ok(());
     };
@@ -260,16 +276,32 @@ pub(super) fn login_enabled(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub(super) async fn set_login_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let login = app.autolaunch();
-        let result = if enabled {
-            login.enable()
-        } else {
-            login.disable()
-        };
-        result.map_err(|error| error.to_string())?;
+    change_login(&app, Some(enabled)).await
+}
+
+async fn change_login(app: &AppHandle, requested: Option<bool>) -> Result<bool, String> {
+    let state = app.state::<LoginUpdate>();
+    let _update = state.0.lock().await;
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let login = handle.autolaunch();
+        let current = login.is_enabled().map_err(|error| error.to_string())?;
+        let enabled = requested.unwrap_or(!current);
+        if enabled != current {
+            let result = if enabled {
+                login.enable()
+            } else {
+                login.disable()
+            };
+            result.map_err(|error| error.to_string())?;
+        }
         login.is_enabled().map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    if let Ok(enabled) = result {
+        let _ = app.emit("login-preference", enabled);
+    }
+    refresh(app);
+    result
 }

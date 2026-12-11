@@ -42,6 +42,7 @@ let busy = false;
 let appLabels: AppLabels = {};
 let installed: InstalledApp[] = [];
 let detectionFailed = false;
+let loginEnabled: boolean | null = null;
 let menuRefreshPending = false;
 let menuRefreshing = false;
 
@@ -68,7 +69,6 @@ const paths = {
   arrow: '<path d="M4 12l8-8M5 4h7v7"/>',
   menu: '<circle cx="3" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="13" cy="8" r="1"/>',
   close: '<path d="m4 4 8 8m0-8-8 8"/>',
-  settings: '<path stroke-linejoin="round" d="M6.45 3.24 6.56 1.76 9.44 1.76 9.55 3.24 11.35 4.28 12.68 3.64 14.12 6.13 12.89 6.96 12.89 9.04 14.12 9.87 12.68 12.36 11.35 11.72 9.55 12.76 9.44 14.24 6.56 14.24 6.45 12.76 4.65 11.72 3.32 12.36 1.88 9.87 3.11 9.04 3.11 6.96 1.88 6.13 3.32 3.64 4.65 4.28Z"/><circle cx="8" cy="8" r="2.1"/>',
   edit: '<path d="m10.5 3.5 2 2M3 13l3.2-.7 6.5-6.5a1.4 1.4 0 0 0-2-2l-6.5 6.5L3 13Z"/>',
   refresh: '<path d="M12.5 6A4.8 4.8 0 1 0 13 9M12.5 3.5V6H10"/>',
 };
@@ -143,7 +143,8 @@ function render() {
         ${tabs.length > 1 ? `<nav aria-label="Profile views">${tabs.map(([target, label]) =>
           `<button class="nav-tab" data-view="${target}" aria-pressed="${view === target}">${label}</button>`,
         ).join('')}</nav>` : ''}
-        <button id="settings" class="icon-button settings" aria-label="Settings" title="Settings">${icon('settings')}</button>
+        ${loginEnabled === null ? '' : `<button class="login-control" id="login-toggle" role="switch"
+          aria-checked="${loginEnabled}">Open at Login<span class="login-track" aria-hidden="true"></span></button>`}
         <button id="refresh-apps" class="icon-button refresh-apps" aria-label="Check installed apps" title="Check installed apps" ${loading ? 'disabled' : ''}>${icon('refresh')}</button>
       </div>
     </header>
@@ -162,14 +163,6 @@ function render() {
     </main>
     ${removed ? `<div class="toast" role="status"><span>${esc(removed.name)} removed</span><button id="undo" data-action="restore" data-id="${removed.id}">Undo</button><button id="dismiss" aria-label="Dismiss">${icon('close')}</button></div>` : ''}
     <dialog id="editor" aria-labelledby="editor-title"></dialog>
-    <dialog id="settings-dialog" aria-labelledby="settings-title">
-      <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" class="icon-button" aria-label="Close settings">${icon('close')}</button></div>
-      <div class="setting-row">
-        <span id="login-label">Open at Login</span>
-        <button class="toggle" id="login-toggle" role="switch" aria-labelledby="login-label" aria-checked="false" disabled><span></span></button>
-      </div>
-      <p id="login-status" role="status" hidden></p>
-    </dialog>
     <dialog id="error-dialog" aria-labelledby="error-title" aria-describedby="error-message">
       <h2 id="error-title">Couldn’t complete that action</h2>
       <p id="error-message"></p>
@@ -189,10 +182,12 @@ function render() {
     removed = undefined;
     render();
   });
-  el<HTMLButtonElement>('#settings').onclick = () => void openSettings();
-  const settings = el<HTMLDialogElement>('#settings-dialog');
-  el<HTMLButtonElement>('#settings-close').onclick = () => settings.close();
-  settings.addEventListener('close', flushMenuProfiles);
+  const login = el<HTMLButtonElement>('#login-toggle');
+  if (login) login.onclick = () => {
+    void operate(login, async () => {
+      updateLoginPreference(await invoke<boolean>('set_login_enabled', { enabled: !loginEnabled }));
+    });
+  };
   el<HTMLButtonElement>('#error-close').onclick = () => el<HTMLDialogElement>('#error-dialog').close();
 }
 
@@ -225,9 +220,10 @@ async function loadProfiles() {
   loadError = undefined;
   render();
   try {
-    [profiles, appLabels] = await Promise.all([
+    [profiles, appLabels, loginEnabled] = await Promise.all([
       invoke<Profile[]>('list_profiles'),
       invoke<AppLabels>('app_labels'),
+      invoke<boolean | null>('login_enabled').catch(() => null),
       checkInstalledApps(),
     ]);
   } catch (error) {
@@ -411,36 +407,16 @@ async function flushMenuProfiles() {
   }
 }
 
-async function openSettings() {
-  const dialog = el<HTMLDialogElement>('#settings-dialog');
-  if (dialog.open) return;
-  dialog.showModal();
-  const toggle = el<HTMLButtonElement>('#login-toggle');
-  const status = el('#login-status');
-  toggle.disabled = true;
-  toggle.onclick = null;
-  status.hidden = true;
-  try {
-    const update = (enabled: boolean) => toggle.setAttribute('aria-checked', String(enabled));
-    update(await invoke<boolean>('login_enabled'));
-    toggle.disabled = false;
-    toggle.onclick = () => {
-      void operate(toggle, async () => {
-        const enabled = toggle.getAttribute('aria-checked') === 'true';
-        update(await invoke<boolean>('set_login_enabled', { enabled: !enabled }));
-      });
-    };
-  } catch (error) {
-    status.textContent = String(error);
-    status.hidden = false;
-  }
+function updateLoginPreference(enabled: boolean) {
+  loginEnabled = enabled;
+  el<HTMLButtonElement>('#login-toggle')?.setAttribute('aria-checked', String(enabled));
 }
 
 void listen('menu-profiles', () => {
   menuRefreshPending = true;
   void flushMenuProfiles();
 }).catch(() => {});
-void listen('show-settings', () => void openSettings()).catch(() => {});
+void listen<boolean>('login-preference', ({ payload }) => updateLoginPreference(payload)).catch(() => {});
 void listen<string>('menu-error', ({payload}) => showError(payload)).catch(() => {});
 
 void loadProfiles();
