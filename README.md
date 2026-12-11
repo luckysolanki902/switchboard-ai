@@ -6,11 +6,11 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/workspace.webp" width="920" alt="Illustrated Switchboard AI workspace with Personal, Work, and Side project profiles for Codex and Claude. Personal uses the original app icons.">
+  <img src="docs/images/workspace.webp" width="920" alt="Switchboard AI workspace showing sample Personal, Work, and Side project profiles. The two Work and Side project rows in each group share their provider logo on different backgrounds.">
 </p>
-<p align="center"><sub><strong>Illustrated workspace</strong> · Personal keeps the original icon. Work and Side project use distinct colors.</sub></p>
+<p align="center"><sub><strong>Workspace</strong> · Rendered from the app with sample profiles. Personal uses the original app icon. Work and Side project keep the provider logo on different backgrounds.</sub></p>
 
-> **Development preview.** The illustrations use fictional profiles. Real-account isolation, single sign-on, and browser callbacks still need verification. Use disposable accounts when testing additional profiles.
+> **Development preview.** The previews use sample profiles. Real-account isolation, single sign-on, and browser callbacks still need verification. Use disposable accounts when testing additional profiles.
 
 ## A place for each profile
 
@@ -21,7 +21,7 @@
 <summary>See the profile editor</summary>
 
 <p align="center">
-  <img src="docs/images/profile-editor.webp" width="520" alt="Illustrated Codex profile editor with the Original icon selected for Personal and a row of color swatches.">
+  <img src="docs/images/profile-editor.webp" width="520" alt="Codex profile editor with the Original icon selected for Personal and a row of color swatches.">
 </p>
 <p align="center"><sub><strong>Profile editor</strong> · Choose Original or switch to a color in the same control.</sub></p>
 
@@ -34,7 +34,11 @@ Open a profile in one click or turn on **Open at Login** directly from the menu 
 <p align="center">
   <img src="docs/images/menu-bar.webp" width="395" alt="Illustrated macOS menu with Personal, Work, and Side project groups for Codex and Claude, plus a direct Open at Login checkbox.">
 </p>
-<p align="center"><sub><strong>Menu bar</strong> · The same profiles at a glance, with Open at Login one click away.</sub></p>
+<p align="center"><sub><strong>Menu bar preview</strong> · The same sample profiles and colors, plus direct access to Open at Login.</sub></p>
+
+### Dock shortcuts
+
+For an additional profile, choose **… → Create shortcut**. Finder reveals a launcher with the profile’s vendor logo and selected background color. Drag that launcher to the app side of the Dock to pin it. The running Claude and Codex apps use their own Dock icons. [Apple’s Dock guide](https://support.apple.com/guide/mac-help/mh35859/mac)
 
 ## Platform support
 
