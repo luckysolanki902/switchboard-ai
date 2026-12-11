@@ -10,9 +10,10 @@ pub(super) fn validate(name: &str, color: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
         return Err("Name must contain 1–60 characters.".into());
     }
-    if color.len() != 7
-        || !color.starts_with('#')
-        || !color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    if color != "original"
+        && (color.len() != 7
+            || !color.starts_with('#')
+            || !color[1..].bytes().all(|b| b.is_ascii_hexdigit()))
     {
         return Err("Choose a valid color.".into());
     }

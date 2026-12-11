@@ -130,7 +130,7 @@ fn build_menu(
             if existing {
                 let label = labels.get(&provider);
                 let name = label.map_or("Main", |item| item.name.as_str());
-                let color = label.map_or(provider.default_color(), |item| item.color.as_str());
+                let color = label.map_or("original", |item| item.color.as_str());
                 append_profile(
                     &menu,
                     format!("main:{}", provider.key()),

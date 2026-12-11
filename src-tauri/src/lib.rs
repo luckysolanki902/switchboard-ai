@@ -46,13 +46,6 @@ impl Provider {
             Self::Claude => "Claude",
         }
     }
-
-    fn default_color(self) -> &'static str {
-        match self {
-            Self::Codex => "#168b80",
-            Self::Claude => "#bc684e",
-        }
-    }
 }
 
 #[tauri::command]
@@ -265,6 +258,8 @@ async fn save_app_label(
 struct ProviderAvailability {
     provider: Provider,
     status: &'static str,
+    #[cfg(target_os = "macos")]
+    original_icon: Option<String>,
 }
 
 #[tauri::command]
@@ -275,6 +270,8 @@ async fn installed_apps() -> Result<Vec<ProviderAvailability>, String> {
             .map(|provider| ProviderAvailability {
                 provider,
                 status: provider_availability(provider),
+                #[cfg(target_os = "macos")]
+                original_icon: original_icon_png(provider),
             })
             .collect()
     })
@@ -653,15 +650,73 @@ fn brand_svg(provider: &Provider) -> &'static str {
     }
 }
 
+fn profile_color(profile: &Profile) -> &str {
+    if profile.color != "original" {
+        return &profile.color;
+    }
+    match profile.provider {
+        Provider::Claude => "#bc684e",
+        Provider::Codex => "#168b80",
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn original_icon(provider: Provider, size: usize) -> Option<icns::Image> {
+    let executable = detect_native_app(provider).ok()?;
+    let contents = executable.parent()?.parent()?;
+    let info = plist::Value::from_file(contents.join("Info.plist")).ok()?;
+    let name = info.as_dictionary()?.get("CFBundleIconFile")?.as_string()?;
+    let filename = Path::new(name);
+    if filename.file_name()?.to_str()? != name {
+        return None;
+    }
+    let path = contents
+        .join("Resources")
+        .join(filename.with_extension("icns"));
+    let family = icns::IconFamily::read(fs::File::open(path).ok()?).ok()?;
+    let mut types = family.available_icons();
+    types.sort_by_key(|kind| (kind.pixel_width().abs_diff(size as u32), kind.pixel_width()));
+    types
+        .into_iter()
+        .find_map(|kind| family.get_icon_with_type(kind).ok())
+}
+
+#[cfg(target_os = "macos")]
+fn original_icon_png(provider: Provider) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let icon = original_icon(provider, 64)?;
+    let mut bytes = Vec::new();
+    icon.write_png(&mut bytes).ok()?;
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn profile_icon_rgba(profile: &Profile, size: usize) -> Vec<u8> {
+    #[cfg(target_os = "macos")]
+    if profile.color == "original" {
+        if let Some(icon) = original_icon(profile.provider, size) {
+            let icon = icon.convert_to(icns::PixelFormat::RGBA);
+            let width = icon.width() as usize;
+            let height = icon.height() as usize;
+            let pixels = icon.data();
+            let mut result = Vec::with_capacity(size * size * 4);
+            for y in 0..size {
+                for x in 0..size {
+                    let index = (y * height / size * width + x * width / size) * 4;
+                    result.extend_from_slice(&pixels[index..index + 4]);
+                }
+            }
+            return result;
+        }
+    }
+    let color = profile_color(profile);
     let mask: &[u8; 128 * 128] = match profile.provider {
         Provider::Claude => include_bytes!("../../src/assets/claude-mask.bin"),
         Provider::Codex => include_bytes!("../../src/assets/openai-mask.bin"),
     };
     let rgb: Vec<u8> = (1..7)
         .step_by(2)
-        .map(|i| u8::from_str_radix(&profile.color[i..i + 2], 16).unwrap_or(128))
+        .map(|i| u8::from_str_radix(&color[i..i + 2], 16).unwrap_or(128))
         .collect();
     let mut pixels = Vec::with_capacity(size * size * 4);
     for y in 0..size {
@@ -778,7 +833,7 @@ fn create_linux_launcher(
         .and_then(|(_, s)| s.rsplit_once("</svg>"))
         .map(|(s, _)| s)
         .ok_or("Invalid logo")?;
-    let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\"><rect width=\"128\" height=\"128\" rx=\"25\" fill=\"{}\"/><svg x=\"24\" y=\"24\" width=\"80\" height=\"80\" viewBox=\"{}\" fill=\"white\">{}</svg></svg>", profile.color, viewbox, inner);
+    let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\"><rect width=\"128\" height=\"128\" rx=\"25\" fill=\"{}\"/><svg x=\"24\" y=\"24\" width=\"80\" height=\"80\" viewBox=\"{}\" fill=\"white\">{}</svg></svg>", profile_color(profile), viewbox, inner);
     fs::write(&icon_path, svg).map_err(|e| e.to_string())?;
     let exe = executable
         .to_str()

@@ -18,7 +18,7 @@ type Availability = 'detected' | 'unavailable' | 'installed_unsupported';
 type View = 'active' | 'hidden' | 'removed';
 type AppLabel = { name: string; color: string };
 type AppLabels = Partial<Record<Provider, AppLabel>>;
-type InstalledApp = { provider: Provider; status: Availability };
+type InstalledApp = { provider: Provider; status: Availability; original_icon?: string };
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const names = { claude: 'Claude', codex: 'Codex' };
@@ -51,6 +51,15 @@ function el<T extends HTMLElement>(selector: string) {
 
 const marks = { claude: claudeMark, codex: openaiMark };
 const brandMark = (provider: Provider) => marks[provider];
+
+function profileAvatar(provider: Provider, color: string) {
+  const original = color === 'original';
+  const source = original ? installed.find(app => app.provider === provider)?.original_icon : undefined;
+  if (source) {
+    return `<span class="avatar avatar-original" aria-hidden="true"><img src="${esc(source)}" alt=""></span>`;
+  }
+  return `<span class="avatar" style="--profile:${esc(original ? defaultColor[provider] : color)}" aria-hidden="true">${brandMark(provider)}</span>`;
+}
 const esc = (text: string) => text.replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]!));
@@ -69,7 +78,7 @@ const icon = (name: keyof typeof paths) =>
 function profileRow(profile: Profile) {
   const { id, name, color, provider, hidden, archived } = profile;
   return `<article class="profile-row">
-    <span class="avatar" style="--profile:${esc(color)}" aria-hidden="true">${brandMark(provider)}</span>
+    ${profileAvatar(provider, color)}
     <div class="profile-info"><h2>${esc(name)}</h2></div>
     ${archived ? `<button class="button secondary" data-action="restore" data-id="${id}" aria-label="Restore ${esc(name)}">Restore</button>` : `
       <button class="button secondary launch" data-action="open" data-id="${id}" aria-label="Open ${esc(name)}">Open ${icon('arrow')}</button>
@@ -86,9 +95,9 @@ function profileRow(profile: Profile) {
 }
 
 function primaryRow(provider: Provider) {
-  const label = appLabels[provider] ?? { name: 'Main', color: defaultColor[provider] };
+  const label = appLabels[provider] ?? { name: 'Main', color: 'original' };
   return `<article class="profile-row primary-profile">
-    <span class="avatar" style="--profile:${esc(label.color)}" aria-hidden="true">${brandMark(provider)}</span>
+    ${profileAvatar(provider, label.color)}
     <div class="profile-info"><h2>${esc(label.name)}</h2><p>Existing app</p></div>
     <button class="button secondary launch" data-open-existing="${provider}" aria-label="Open existing ${names[provider]} app">Open ${icon('arrow')}</button>
     <button class="icon-button" data-desktop="${provider}" aria-label="Edit existing ${names[provider]} profile" title="Edit existing profile">${icon('edit')}</button>
@@ -298,16 +307,16 @@ function nextProfileColor(provider: Provider) {
 function openEditor(provider: Provider, profile?: Profile, primary = false) {
   if (busy) return;
   const label = primary ? appLabels[provider] : profile;
-  const color = label?.color ?? (primary ? defaultColor[provider] : nextProfileColor(provider));
+  const color = label?.color ?? (primary ? 'original' : nextProfileColor(provider));
   const title = primary ? `Edit existing ${names[provider]} profile` :
     profile ? 'Edit profile' : `Add a ${names[provider]} profile`;
-  const colors = palette.some(([, value]) => value === color.toLowerCase()) ?
+  const colors = color === 'original' || palette.some(([, value]) => value === color.toLowerCase()) ?
     palette : [...palette, ['Custom color', color]];
   const editor = el<HTMLDialogElement>('#editor');
   editor.innerHTML = `<form>
     <div class="dialog-heading">
       <div class="dialog-title">
-        <span class="avatar" style="--profile:${esc(color)}" aria-hidden="true">${brandMark(provider)}</span>
+        ${profileAvatar(provider, color)}
         <h2 id="editor-title">${title}</h2>
       </div>
       <button type="button" class="icon-button" aria-label="Close" id="editor-close">${icon('close')}</button>
@@ -316,8 +325,13 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
       '<p>This adds a profile alongside the app you already use.</p>'}
     <label class="field-label">Profile name<input type="text" name="name" maxlength="60" required autofocus value="${esc(label?.name ?? (primary ? 'Main' : ''))}" placeholder="Work, Personal…"></label>
     <fieldset>
-      <legend>Icon color</legend>
-      <div class="swatches">${colors.map(([label, value]) => `
+      <legend>Icon</legend>
+      <div class="swatches">
+        <label class="swatch swatch-original" title="Original app icon">
+          <input type="radio" name="color" value="original" aria-label="Original icon" ${color === 'original' ? 'checked' : ''}>
+          <span>${profileAvatar(provider, 'original')} Original</span>
+        </label>
+        ${colors.map(([label, value]) => `
         <label class="swatch" title="${label}">
           <input type="radio" name="color" value="${esc(value)}" aria-label="${label}" ${value.toLowerCase() === color.toLowerCase() ? 'checked' : ''}>
           <span style="--profile:${esc(value)}"></span>
@@ -334,7 +348,8 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
   form.onchange = event => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.name !== 'color') return;
-    form.querySelectorAll<HTMLElement>('.avatar').forEach(avatar => avatar.style.setProperty('--profile', input.value));
+    const preview = form.querySelector('.dialog-title .avatar');
+    if (preview) preview.outerHTML = profileAvatar(provider, input.value);
   };
   form.onsubmit = event => {
     event.preventDefault();
