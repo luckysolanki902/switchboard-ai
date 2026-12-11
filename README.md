@@ -15,8 +15,6 @@
 
 - **Start with the apps you already use.** Switchboard detects installed apps and gives each original app its own **Open** action.
 - **Make profiles easy to recognize.** Name and color additional profiles, create shortcuts, and hide or restore profiles as your workspace changes.
-- **Open profiles from the macOS menu bar.** Browse profiles by app, reopen the workspace, or turn on **Open at Login** in Settings.
-
 <details>
 <summary>See the profile editor</summary>
 
@@ -25,6 +23,16 @@
 </p>
 
 </details>
+
+## macOS menu bar
+
+Open a profile in one click, browse hidden profiles, or open Settings to turn on **Open at Login**.
+
+<p align="center">
+  <img src="docs/images/menu-bar.png" width="355" alt="Illustration of the Switchboard menu bar grouping Codex Main and Codex Studio above Claude Personal and Claude Work">
+</p>
+
+<p align="center"><sub>Menu illustration with fictional profile names.</sub></p>
 
 ## Platform support
 
