@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+.DS_Store
+work/
+outputs/
+src-tauri/gen/
+src-tauri/icons/android/
+src-tauri/icons/ios/

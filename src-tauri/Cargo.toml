@@ -1,0 +1,37 @@
+[package]
+name = "switchboard-ai"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "switchboard_ai_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+fs2 = "0.4"
+atomicwrites = "0.4"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "~2.13.0", features = ["tray-icon"] }
+muda = "~0.22.2"
+block2 = "0.6"
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSMenu", "NSMenuItem", "NSRunningApplication", "NSWorkspace", "block2", "libc"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSError", "NSString", "NSURL"] }
+tauri-plugin-autostart = "2"
+icns = "0.3"
+plist = "1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ico = "0.6"

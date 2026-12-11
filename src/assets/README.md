@@ -1,0 +1,3 @@
+The Claude mark is from [Simple Icons](https://simpleicons.org/) (see SIMPLE-ICONS-LICENSE.md); the OpenAI Blossom is from [OpenAI's official brand assets](https://openai.com/brand/). The normalized SVGs retain the original paths with a tighter viewBox. The PNGs and alpha masks are rasterized from those SVGs for native shortcuts. Marks belong to their respective owners and do not imply affiliation or endorsement. Review the owners' brand terms before distribution.
+
+Run `node scripts/generate-brand-assets.cjs` from the repository root after installing development dependencies to regenerate the normalized SVGs, PNGs and masks.
