@@ -15,6 +15,7 @@
 
 - **Start with the apps you already use.** Switchboard detects installed apps and gives each original app its own **Open** action.
 - **Make profiles easy to recognize.** Name and color additional profiles, create shortcuts, and hide or restore profiles as your workspace changes.
+
 <details>
 <summary>See the profile editor</summary>
 
