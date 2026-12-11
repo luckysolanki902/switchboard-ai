@@ -327,16 +327,22 @@ fn verify_mac_signature(bundle: &Path, provider: Provider) -> Result<(), String>
             r#"anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2" and identifier "com.openai.codex""#
         }
     };
-    let output = Command::new("/usr/bin/codesign")
-        .args(["--verify", "--strict", "-R"])
-        .arg(requirement)
-        .arg(bundle)
-        .output()
-        .map_err(|e| format!("Could not check the app signature: {e}"))?;
-    if !output.status.success() {
+    if !mac_signature_matches(bundle, requirement)? {
         return Err("The app signature does not match the expected vendor. Reinstall or update from the official source, then try again.".into());
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn mac_signature_matches(path: &Path, requirement: &str) -> Result<bool, String> {
+    Command::new("/usr/bin/codesign")
+        .args(["--verify", "--strict", "-R"])
+        // The leading equals sign tells codesign to read a rule instead of a filename.
+        .arg(format!("={requirement}"))
+        .arg(path)
+        .output()
+        .map(|output| output.status.success())
+        .map_err(|error| format!("Could not check the app signature: {error}"))
 }
 #[cfg(target_os = "macos")]
 fn detect_native_app(provider: Provider) -> Result<PathBuf, String> {
@@ -1376,6 +1382,22 @@ exit 1
         let version = validate_mac_bundle(d.path(), "test.vendor", "Fake").unwrap();
         assert_eq!(version, "1.2 (42)");
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_signature_check_evaluates_inline_requirements() {
+        let signed = Path::new("/usr/bin/codesign");
+        assert!(mac_signature_matches(
+            signed,
+            r#"anchor apple and identifier "com.apple.security.codesign""#,
+        )
+        .unwrap());
+        assert!(!mac_signature_matches(
+            signed,
+            r#"anchor apple and identifier "com.example.incorrect""#,
+        )
+        .unwrap());
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn unsigned_bundle_fails_vendor_signature_check() {
