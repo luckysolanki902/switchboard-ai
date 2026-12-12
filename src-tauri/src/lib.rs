@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 #[cfg(target_os = "macos")]
 mod mac_original;
+#[cfg(target_os = "macos")]
+mod mac_spawn;
 mod store;
 #[cfg(target_os = "macos")]
 mod tray;
@@ -385,7 +387,20 @@ fn start_native_app(root: &Path, profile: &Profile) -> Result<(), String> {
     spawn_native(command)
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn spawn_native(command: Command) -> Result<(), String> {
+    // A plain child would leave this manager answering for the app's privacy requests, and macOS
+    // ends an app that asks for the microphone on behalf of a manager that does not declare it.
+    let child = mac_spawn::spawn(&command)
+        .map_err(|error| format!("Could not start the desktop app: {error}"))?;
+    // Reap the app when it exits without terminating it on manager exit.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn spawn_native(mut command: Command) -> Result<(), String> {
     // Reap exited children without holding the store lock or terminating them on manager exit.
     command.stdin(std::process::Stdio::null());
