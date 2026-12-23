@@ -1,44 +1,72 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" width="84" height="84" alt="">
   <h1>Switchboard AI</h1>
-  <p>A desktop profile manager for <strong>Codex</strong> and <strong>Claude Desktop</strong>.</p>
-  <p><a href="#install-with-codex-or-claude">Install with Codex or Claude</a> · <a href="#build-from-source">Build from source</a> · <a href="#platform-support">Platform support</a> · <a href="docs/TESTING.md">Testing</a></p>
+  <p>A desktop profile manager for <strong>Codex</strong>, <strong>Claude Desktop</strong> and, on macOS, <strong>Antigravity</strong> and <strong>Grok Build</strong>.</p>
+  <p><a href="#install-with-codex-or-claude">Install with Codex or Claude</a> · <a href="#build-from-source">Build from source</a> · <a href="#usage-resets-and-subscription-expiry">Usage and resets</a> · <a href="#platform-support">Platform support</a> · <a href="docs/TESTING.md">Testing</a></p>
 </div>
 
 <p align="center">
-  <img src="docs/images/workspace.webp" width="920" alt="Switchboard AI workspace showing sample Personal, Work, and Side project profiles. The two Work and Side project rows in each group share their provider logo on different backgrounds.">
+  <img src="docs/images/workspace.webp" width="920" alt="Home with a combined seven-day chart, six profiles across four apps and a full-height Codex pane showing usage limits and reset dates.">
 </p>
-<p align="center"><sub><strong>Workspace</strong> · Rendered from the app with sample profiles. Personal uses the original app icon. Work and Side project keep the provider logo on different backgrounds.</sub></p>
+<p align="center"><sub>The screenshots use sample profiles, activity and dates. Select a profile to see its usage alongside the combined chart.</sub></p>
 
 > **Development preview.** The previews use sample profiles. Real-account isolation, single sign-on, and browser callbacks still need verification. Use disposable accounts when testing additional profiles.
 
 ## A place for each profile
 
 - **Start with the apps you already use.** Switchboard detects installed apps and gives each original app its own **Open** action.
-- **Make profiles easy to recognize.** Name and color additional profiles, create shortcuts, and hide or restore profiles as your workspace changes.
+- **Make profiles easy to recognize.** Choose **New profile**. The menu beside the name lists installed apps that support profiles. Choose one of ten colors below the name. Changing apps keeps the name and any color you picked.
 
 <details>
 <summary>See the profile editor</summary>
 
 <p align="center">
-  <img src="docs/images/profile-editor.webp" width="520" alt="Codex profile editor with the Original icon selected for Personal and a row of color swatches.">
+  <img src="docs/images/profile-editor.webp" width="458" alt="The app dropdown beside the profile name, with ten icon colors below.">
 </p>
-<p align="center"><sub><strong>Profile editor</strong> · Choose Original or switch to a color in the same control.</sub></p>
+<p align="center"><sub><strong>Profile editor</strong> · Renaming a saved profile keeps its current app and color.</sub></p>
 
 </details>
 
+### Signing in to an additional Claude profile
+
+1. Open the new Claude profile from Switchboard. Enter the intended account’s email address and choose **Continue with email**. Skip **Continue with Google** for this setup.
+2. Follow the [emailed sign-in instructions](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account). If your organization requires SSO, follow its policy.
+3. Check the account shown in each Claude window before starting work. If the sign-in returns to the wrong window, stop and check both accounts.
+
+Email sign-in helps you choose the intended address. The browser or operating system can still send a callback to a different window. Switchboard cannot guarantee account separation.
+
+## Usage, resets and subscription expiry
+
+Turn on **Local activity** once to see the last seven days across visible profiles. It starts off. Choose a profile tab, or use the searchable picker when there are more than five profiles or the tabs run out of room. Details appear beside the dashboard in wide windows and inline in smaller ones.
+
+| App | What the dashboard can show | What can be missing |
+| --- | --- | --- |
+| Codex | Local token estimates, session days and the latest reported usage windows | A report can contain only a weekly window or no limits. Older sessions and usage on other devices can be absent. |
+| Claude | Claude Code activity and, on macOS, reported five-hour and weekly limits | Claude Desktop sign-in alone supplies no limit report. Either window can be absent. |
+| Antigravity and Grok Build (Cursor) | Local conversation updates for the app or editor | Conversation timestamps give no token or remaining quota information. |
+
+**Claude limits on macOS.** Select the Claude profile and choose **Connect Claude Code**. Start a new Terminal session or copy the command into your project. Only the new session uses Switchboard’s status line. Global settings and running sessions stay unchanged. The [first eligible response](https://code.claude.com/docs/en/statusline#rate-limit-usage) can populate a report and uses your normal allowance. Switchboard sends no prompt.
+
+<p align="center">
+  <img src="docs/images/claude-usage.webp" width="692" alt="Sample Claude Code activity with five-hour and weekly percentages, distinct reset and report times, and a manually saved subscription date.">
+</p>
+
+- **Resets** apply to individual usage windows. **Reported** tells you when Switchboard’s source recorded the figures. Times use your local time zone. Each window disappears at its reset until a new report arrives. Missing data means the allowance is unknown. Check the provider’s usage page for current limits.
+- **Subscription expiry** is a manual calendar date for each Claude or Codex profile. Choose **Add date**, then select the saved date to edit or clear it. Switchboard does not fetch billing or renewal dates, infer expiry from a reset, or track sign-in expiration.
+- **Privacy and accuracy** depend on the local folder. Logs can contain chat text. Switchboard processes them locally for counters and timestamps, keeps activity totals in memory and stores only percentages and timestamps for Claude limit reports. Multiple sign-ins can contribute to the same folder. See [data sources, storage and limitations](docs/LOCAL-USAGE.md).
+
 ## macOS menu bar
 
-Open a profile in one click or turn on **Open at Login** directly from the menu or the workspace toolbar.
+Open a profile in one click or turn on **Open at Login** directly from the menu or the workspace sidebar.
 
 <p align="center">
   <img src="docs/images/menu-bar.webp" width="395" alt="Illustrated macOS menu with Personal, Work, and Side project groups for Codex and Claude, plus a direct Open at Login checkbox.">
 </p>
-<p align="center"><sub><strong>Menu bar preview</strong> · The same sample profiles and colors, plus direct access to Open at Login.</sub></p>
+<p align="center"><sub><strong>Menu bar preview</strong> · Illustration of grouped profiles and Open at Login.</sub></p>
 
 ### Dock shortcuts
 
-For an additional profile, choose **… → Create shortcut**. Finder reveals a launcher with the profile’s vendor logo and selected background color. Drag that launcher to the app side of the Dock to pin it. The running Claude and Codex apps use their own Dock icons. [Apple’s Dock guide](https://support.apple.com/guide/mac-help/mh35859/mac)
+For an additional profile, choose **… → Create shortcut**. Finder reveals a launcher with the profile’s vendor logo. All four apps use the selected profile color as the background behind the logo. Drag that launcher to the app side of the Dock to pin it. Running apps use their own Dock icons. [Apple’s Dock guide](https://support.apple.com/guide/mac-help/mh35859/mac)
 
 ## Platform support
 
@@ -94,11 +122,11 @@ open "$destination"
 )
 ```
 
-The app is signed locally for this Mac. Install Codex or Claude Desktop from its vendor if you want an existing app to appear in the workspace.
+The app is signed locally for this Mac. Install supported desktop apps from their vendors.
 
 ## Build from source
 
-Install Node.js 22, stable Rust, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system. Install Codex or Claude Desktop separately.
+Install Node.js 22, stable Rust, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system. Install supported desktop apps separately.
 
 ```sh
 git clone https://github.com/luckysolanki902/switchboard-ai.git
@@ -111,6 +139,7 @@ Run the frontend build and Rust suite before opening a pull request.
 
 ```sh
 npm run build
+node --test scripts/test-activity.mjs
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -118,6 +147,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 Switchboard stores named profiles and labels locally. Additional profiles get their own app data paths, which the vendor apps can choose to honor. A removed profile keeps its data for restoration.
 
+On macOS, **Grok Build** also recognizes an upgraded `Cursor.app`. **Antigravity** prefers the standalone app and uses Antigravity IDE when the standalone app is absent. The app requests profile-specific home and user data folders. For Grok Build and Antigravity IDE it also requests a separate extensions folder. Editor sign-in, macOS Keychain access and vendor behavior still need testing with disposable accounts. [Google documents shared local sign-in](https://antigravity.google/docs/install/). Do not rely on these settings for account isolation.
+
 On macOS, Switchboard verifies the vendor bundle before launch. It can bring an original process it started back to the foreground after a restart when its recorded process identity still matches. Vendor apps control sign-in, credential stores, and which windows receive callbacks. The [compatibility test plan](docs/TESTING.md) documents the fixture coverage and the steps required before publishing signed installers.
 
-<sub>Built with Tauri, Rust, and TypeScript. Switchboard AI is an independent project. Codex and Claude are trademarks of their respective owners.</sub>
+<sub>Built with Tauri, Rust, and TypeScript. Switchboard AI is an independent project. All product names and logos belong to their respective owners.</sub>
