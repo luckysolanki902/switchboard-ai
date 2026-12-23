@@ -20,6 +20,8 @@ use uuid::Uuid;
 pub(super) struct OriginalApps {
     claude: OriginalApp,
     codex: OriginalApp,
+    antigravity: OriginalApp,
+    cursor: OriginalApp,
 }
 
 impl OriginalApps {
@@ -27,6 +29,8 @@ impl OriginalApps {
         match provider {
             Provider::Claude => &self.claude,
             Provider::Codex => &self.codex,
+            Provider::Antigravity => &self.antigravity,
+            Provider::Cursor => &self.cursor,
         }
     }
 }

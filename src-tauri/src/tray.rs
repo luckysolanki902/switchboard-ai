@@ -1,5 +1,6 @@
 use super::{
-    launch_existing_app, profile_icon_rgba, provider_availability, set_hidden, Profile, Provider,
+    detect_native_app, launch_existing_app, original_icon_rgba, render_icon_rgba, set_hidden,
+    Profile, Provider,
 };
 use crate::store::{read, read_app_labels, store_task, AppLabels};
 use muda::{
@@ -7,7 +8,7 @@ use muda::{
 };
 use objc2::{msg_send, runtime::NSObjectProtocol, sel};
 use objc2_app_kit::NSMenu;
-use std::error::Error;
+use std::{collections::BTreeMap, error::Error};
 use tauri::{
     image::Image,
     tray::{TrayIcon, TrayIconBuilder},
@@ -17,6 +18,8 @@ use tauri_plugin_autostart::ManagerExt;
 use uuid::Uuid;
 
 const TRAY: &str = "profiles";
+// Verify and decode each installed editor once per refresh, off the AppKit thread.
+type Installed = BTreeMap<Provider, Option<Vec<u8>>>;
 
 #[derive(Default)]
 struct MenuRefresh(tauri::async_runtime::Mutex<()>);
@@ -32,7 +35,14 @@ pub(super) fn setup(app: &AppHandle, start_hidden: bool) -> Result<(), Box<dyn E
         .tooltip("Switchboard AI")
         .on_menu_event(|app, event| handle_event(app, event.id().as_ref()))
         .build(app)?;
-    install_menu(&tray, Vec::new(), AppLabels::new(), Vec::new(), None)?;
+    install_menu(
+        &tray,
+        Vec::new(),
+        AppLabels::new(),
+        Installed::new(),
+        None,
+        None,
+    )?;
     if start_hidden {
         if let Some(window) = app.get_webview_window("main") {
             window.hide()?;
@@ -81,25 +91,30 @@ async fn refresh_menu(app: &AppHandle) -> Result<(), String> {
     let (installed, login) = tauri::async_runtime::spawn_blocking(move || {
         let installed = Provider::ALL
             .into_iter()
-            .filter(|provider| provider_availability(*provider) == "detected")
-            .collect::<Vec<_>>();
+            .filter_map(|provider| {
+                let executable = detect_native_app(provider).ok()?;
+                Some((provider, original_icon_rgba(provider, &executable, 16)))
+            })
+            .collect::<Installed>();
         (installed, login_enabled(handle).ok())
     })
     .await
     .map_err(|error| error.to_string())?;
-    install_menu(&tray, profiles, labels, installed, login)
+    let theme = app.get_webview_window("main").and_then(|w| w.theme().ok());
+    install_menu(&tray, profiles, labels, installed, login, theme)
 }
 
 fn install_menu(
     tray: &TrayIcon,
     profiles: Vec<Profile>,
     labels: AppLabels,
-    installed: Vec<Provider>,
+    installed: Installed,
     login: Option<bool>,
+    theme: Option<tauri::Theme>,
 ) -> Result<(), String> {
     tray.with_inner_tray_icon(move |native| {
-        let menu =
-            build_menu(&profiles, &labels, &installed, login).map_err(|error| error.to_string())?;
+        let menu = build_menu(&profiles, &labels, &installed, login, theme)
+            .map_err(|error| error.to_string())?;
         // SAFETY: Muda owns this NSMenu for the lifetime of menu. Tauri runs this callback
         // on the main thread and tray-icon will present the same NSMenu.
         let appkit_menu = unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }
@@ -121,8 +136,9 @@ fn install_menu(
 fn build_menu(
     profiles: &[Profile],
     labels: &AppLabels,
-    installed: &[Provider],
+    installed: &Installed,
     login: Option<bool>,
+    theme: Option<tauri::Theme>,
 ) -> Result<Menu, Box<dyn Error>> {
     let menu = Menu::new();
     let visibility = Submenu::new("Show or Hide Profiles", true);
@@ -133,7 +149,8 @@ fn build_menu(
         let group = profiles
             .iter()
             .filter(|p| p.provider == provider && !p.archived);
-        let existing = installed.contains(&provider);
+        let existing = installed.contains_key(&provider);
+        let original = installed.get(&provider).and_then(Option::as_deref);
         if existing || visible.clone().next().is_some() {
             menu.append(&MenuItem::new(provider.display_name(), false, None))?;
             if existing {
@@ -146,6 +163,8 @@ fn build_menu(
                     name,
                     color,
                     provider,
+                    original,
+                    theme,
                 )?;
             }
             for profile in visible {
@@ -155,6 +174,8 @@ fn build_menu(
                     &profile.name,
                     &profile.color,
                     provider,
+                    original,
+                    theme,
                 )?;
             }
             menu.append(&PredefinedMenuItem::separator())?;
@@ -201,6 +222,8 @@ fn append_profile(
     name: &str,
     color: &str,
     provider: Provider,
+    original: Option<&[u8]>,
+    theme: Option<tauri::Theme>,
 ) -> Result<(), Box<dyn Error>> {
     let profile = Profile {
         id: Uuid::nil(),
@@ -210,7 +233,11 @@ fn append_profile(
         hidden: false,
         archived: false,
     };
-    let icon = Icon::from_rgba(profile_icon_rgba(&profile, 16), 16, 16)?;
+    let rgba = original
+        .filter(|_| color == "original")
+        .map(|bytes| bytes.to_vec())
+        .unwrap_or_else(|| render_icon_rgba(&profile, 16, theme));
+    let icon = Icon::from_rgba(rgba, 16, 16)?;
     menu.append(&IconMenuItem::with_id(id, name, true, Some(icon), None))?;
     Ok(())
 }

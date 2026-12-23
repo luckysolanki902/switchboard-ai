@@ -7,12 +7,16 @@ use std::{
 use uuid::Uuid;
 
 #[cfg(target_os = "macos")]
+mod editor_launch;
+#[cfg(target_os = "macos")]
 mod mac_original;
 #[cfg(target_os = "macos")]
 mod mac_spawn;
 mod store;
+mod subscriptions;
 #[cfg(target_os = "macos")]
 mod tray;
+mod usage;
 use store::{change_profiles, is_link, lock_store, private_dir, read, root, store_task, validate};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -30,25 +34,39 @@ struct Profile {
 enum Provider {
     Claude,
     Codex,
+    Antigravity,
+    Cursor,
 }
-#[cfg(target_os = "macos")]
 impl Provider {
-    const ALL: [Self; 2] = [Self::Codex, Self::Claude];
+    const ALL: [Self; 4] = [Self::Codex, Self::Claude, Self::Antigravity, Self::Cursor];
 
+    fn is_editor(self) -> bool {
+        matches!(self, Self::Antigravity | Self::Cursor)
+    }
+
+    #[cfg(target_os = "macos")]
     fn key(self) -> &'static str {
         match self {
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Antigravity => "antigravity",
+            Self::Cursor => "cursor",
         }
     }
 
+    #[cfg(target_os = "macos")]
     fn display_name(self) -> &'static str {
         match self {
             Self::Codex => "Codex",
             Self::Claude => "Claude",
+            Self::Antigravity => "Antigravity",
+            Self::Cursor => "Grok Build",
         }
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+const EDITOR_UNAVAILABLE: &str = "Managed editor profiles are currently available on macOS only.";
 
 #[tauri::command]
 async fn list_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
@@ -64,6 +82,10 @@ async fn save_profile(
     color: String,
 ) -> Result<Vec<Profile>, String> {
     validate(&name, &color)?;
+    #[cfg(not(target_os = "macos"))]
+    if id.is_none() && provider.is_editor() {
+        return Err(EDITOR_UNAVAILABLE.into());
+    }
     change_profiles(app, move |profiles| {
         let name = name.trim().to_owned();
         if let Some(id) = id {
@@ -168,6 +190,7 @@ fn mac_app_info(provider: Provider) -> Result<(PathBuf, String), String> {
     let (name, id, executable) = match provider {
         Provider::Claude => ("Claude.app", "com.anthropic.claudefordesktop", "Claude"),
         Provider::Codex => ("ChatGPT.app", "com.openai.codex", "ChatGPT"),
+        Provider::Antigravity | Provider::Cursor => return editor_launch::app_info(provider),
     };
     let mut candidates = vec![Path::new("/Applications").join(name)];
     if let Some(home) = std::env::var_os("HOME") {
@@ -197,11 +220,10 @@ async fn launch_profile(app: tauri::AppHandle, id: Uuid) -> Result<(), String> {
 async fn launch_existing_app(app: tauri::AppHandle, provider: Provider) -> Result<(), String> {
     use tauri::Manager;
     let bundle = tauri::async_runtime::spawn_blocking(move || {
-        let executable = detect_native_app(provider)?;
+        let executable = verified_mac_app(provider)?;
         let bundle = mac_bundle_path(&executable)?
             .canonicalize()
             .map_err(|error| format!("Could not locate the installed app: {error}"))?;
-        verify_mac_signature(&bundle, provider)?;
         Ok::<_, String>(bundle)
     })
     .await
@@ -267,13 +289,27 @@ struct ProviderAvailability {
 #[tauri::command]
 async fn installed_apps() -> Result<Vec<ProviderAvailability>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        [Provider::Claude, Provider::Codex]
+        Provider::ALL
             .into_iter()
-            .map(|provider| ProviderAvailability {
-                provider,
-                status: provider_availability(provider),
+            .map(|provider| {
                 #[cfg(target_os = "macos")]
-                original_icon: original_icon_png(provider),
+                let executable = detect_native_app(provider).ok();
+                ProviderAvailability {
+                    provider,
+                    #[cfg(not(target_os = "macos"))]
+                    status: provider_availability(provider),
+                    #[cfg(target_os = "macos")]
+                    status: if executable.is_some() {
+                        "detected"
+                    } else {
+                        "unavailable"
+                    },
+                    #[cfg(target_os = "macos")]
+                    original_icon: executable
+                        .as_deref()
+                        .and_then(|path| original_icon(provider, path, 64))
+                        .and_then(icon_as_png),
+                }
             })
             .collect()
     })
@@ -295,7 +331,7 @@ fn provider_availability(provider: Provider) -> &'static str {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn provider_availability(provider: Provider) -> &'static str {
     if detect_native_app(provider).is_ok() {
         "detected"
@@ -325,6 +361,7 @@ fn verify_mac_signature(bundle: &Path, provider: Provider) -> Result<(), String>
         Provider::Codex => {
             r#"anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2" and identifier "com.openai.codex""#
         }
+        Provider::Antigravity | Provider::Cursor => return editor_launch::verify(bundle, provider),
     };
     if !mac_signature_matches(bundle, requirement)? {
         return Err("The app signature does not match the expected vendor. Reinstall or update from the official source, then try again.".into());
@@ -346,6 +383,19 @@ fn mac_signature_matches(path: &Path, requirement: &str) -> Result<bool, String>
 #[cfg(target_os = "macos")]
 fn detect_native_app(provider: Provider) -> Result<PathBuf, String> {
     mac_app_info(provider).map(|(executable, _)| executable)
+}
+
+#[cfg(target_os = "macos")]
+fn verified_mac_app(provider: Provider) -> Result<PathBuf, String> {
+    let executable = detect_native_app(provider)?;
+    // Editor discovery verifies each candidate before choosing between app variants.
+    if !provider.is_editor() {
+        let bundle = mac_bundle_path(&executable)?
+            .canonicalize()
+            .map_err(|error| format!("Could not locate the installed app: {error}"))?;
+        verify_mac_signature(&bundle, provider)?;
+    }
+    Ok(executable)
 }
 
 #[cfg(target_os = "macos")]
@@ -380,9 +430,10 @@ fn open_mac_bundle_legacy(bundle: &Path) -> Result<(), String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 fn start_native_app(root: &Path, profile: &Profile) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
     let executable = detect_native_app(profile.provider)?;
     #[cfg(target_os = "macos")]
-    verify_mac_signature(mac_bundle_path(&executable)?, profile.provider)?;
+    let executable = verified_mac_app(profile.provider)?;
     let command = prepare_native_command(root, profile, &executable)?;
     spawn_native(command)
 }
@@ -482,6 +533,15 @@ fn is_desktop_session_variable(key: &str) -> bool {
             "BROWSER_USE_",
             "NODE_REPL_",
             "SKY_",
+            "GROK_",
+            "XAI_",
+            "CURSOR_",
+            "ANTIGRAVITY_",
+            "GEMINI_",
+            "GOOGLE_API_KEY",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+            "VSCODE_",
+            "ELECTRON_",
         ]
         .iter()
         .any(|prefix| key.starts_with(prefix))
@@ -493,12 +553,20 @@ fn prepare_native_command(
     profile: &Profile,
     executable: &Path,
 ) -> Result<Command, String> {
+    #[cfg(not(target_os = "macos"))]
+    if profile.provider.is_editor() {
+        return Err(EDITOR_UNAVAILABLE.into());
+    }
     let profiles_dir = root.join("native-profiles");
     private_dir(&profiles_dir)?;
     let base = profiles_dir.join(profile.id.to_string());
     private_dir(&base)?;
     let data = base.join("electron");
     private_dir(&data)?;
+    #[cfg(target_os = "macos")]
+    if profile.provider.is_editor() {
+        return editor_launch::prepare(profile.provider, executable, &base, &data);
+    }
     let mut command = desktop_command(executable);
     let mut user_data_arg = std::ffi::OsString::from("--user-data-dir=");
     user_data_arg.push(data.as_os_str());
@@ -520,19 +588,21 @@ fn prepare_native_command(
             private_dir(&config)?;
             command.env("CLAUDE_CONFIG_DIR", config);
         }
+        Provider::Antigravity | Provider::Cursor => return Err("Unsupported editor launch.".into()),
     }
     Ok(command)
 }
 #[cfg(target_os = "linux")]
-fn linux_executable(provider: Provider) -> &'static Path {
-    Path::new(match provider {
+fn linux_executable(provider: Provider) -> Result<&'static Path, String> {
+    Ok(Path::new(match provider {
         Provider::Claude => "/usr/bin/claude-desktop",
         Provider::Codex => "/usr/bin/chatgpt",
-    })
+        Provider::Antigravity | Provider::Cursor => return Err(EDITOR_UNAVAILABLE.into()),
+    }))
 }
 #[cfg(target_os = "linux")]
 fn detect_native_app(provider: Provider) -> Result<PathBuf, String> {
-    let path = linux_executable(provider);
+    let path = linux_executable(provider)?;
     if !path.is_file() {
         return Err(format!(
             "App not found at {}. Install the desktop package first.",
@@ -548,17 +618,18 @@ fn open_existing_app(provider: Provider) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-fn windows_package_identity(provider: Provider) -> (&'static str, &'static str) {
-    match provider {
+fn windows_package_identity(provider: Provider) -> Result<(&'static str, &'static str), String> {
+    Ok(match provider {
         Provider::Claude => ("Claude", "Claude_pzs8sxrjxfjjc"),
         Provider::Codex => ("OpenAI.Codex", "OpenAI.Codex_2p2nqsd0c76g0"),
-    }
+        Provider::Antigravity | Provider::Cursor => return Err(EDITOR_UNAVAILABLE.into()),
+    })
 }
 
 #[cfg(target_os = "windows")]
 fn windows_package(provider: Provider) -> Result<PathBuf, String> {
     use std::os::windows::process::CommandExt;
-    let (name, family) = windows_package_identity(provider);
+    let (name, family) = windows_package_identity(provider)?;
     // These constants are not user input. Resolve the current registered package on every launch,
     // since MSIX updates replace versioned installation directories.
     let script = format!("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); $p = Get-AppxPackage -Name '{}' | Where-Object {{ $_.PackageFamilyName -eq '{}' }} | Sort-Object Version -Descending | Select-Object -First 1; if ($p) {{ [Console]::Write($p.InstallLocation) }}", name, family);
@@ -611,7 +682,7 @@ fn open_existing_app(provider: Provider) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
     windows_package(provider)?;
-    let (_, family) = windows_package_identity(provider);
+    let (_, family) = windows_package_identity(provider)?;
     let script = r#"
         $ErrorActionPreference = 'Stop'
         $ids = @(Get-StartApps | Where-Object { $_.AppID.StartsWith($env:SB_PACKAGE_FAMILY + '!') })
@@ -657,13 +728,6 @@ fn xml_escape(value: &str) -> String {
         .replace('"', "&quot;")
         .replace('\'', "&apos;")
 }
-#[cfg(target_os = "linux")]
-fn brand_svg(provider: &Provider) -> &'static str {
-    match provider {
-        Provider::Claude => include_str!("../../src/assets/claude-normalized.svg"),
-        Provider::Codex => include_str!("../../src/assets/openai-normalized.svg"),
-    }
-}
 
 fn profile_color(profile: &Profile) -> &str {
     if profile.color != "original" {
@@ -672,13 +736,23 @@ fn profile_color(profile: &Profile) -> &str {
     match profile.provider {
         Provider::Claude => "#bc684e",
         Provider::Codex => "#168b80",
+        Provider::Cursor => "#424650",
+        Provider::Antigravity => "#4285f4",
     }
 }
 
 #[cfg(target_os = "macos")]
-fn original_icon(provider: Provider, size: usize) -> Option<icns::Image> {
-    let executable = detect_native_app(provider).ok()?;
+fn original_icon(provider: Provider, executable: &Path, size: usize) -> Option<icns::Image> {
+    // The editor artwork is bundled so it matches the picker on every version.
+    if provider.is_editor() {
+        return None;
+    }
     let contents = executable.parent()?.parent()?;
+    mac_icon(contents, size)
+}
+
+#[cfg(target_os = "macos")]
+fn mac_icon(contents: &Path, size: usize) -> Option<icns::Image> {
     let info = plist::Value::from_file(contents.join("Info.plist")).ok()?;
     let name = info.as_dictionary()?.get("CFBundleIconFile")?.as_string()?;
     let filename = Path::new(name);
@@ -697,66 +771,125 @@ fn original_icon(provider: Provider, size: usize) -> Option<icns::Image> {
 }
 
 #[cfg(target_os = "macos")]
-fn original_icon_png(provider: Provider) -> Option<String> {
+fn icon_as_png(icon: icns::Image) -> Option<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
-    let icon = original_icon(provider, 64)?;
     let mut bytes = Vec::new();
     icon.write_png(&mut bytes).ok()?;
     Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
 }
 
+#[cfg(target_os = "macos")]
+fn original_icon_rgba(provider: Provider, executable: &Path, size: usize) -> Option<Vec<u8>> {
+    let icon = original_icon(provider, executable, size)?;
+    let icon = icon.convert_to(icns::PixelFormat::RGBA);
+    let width = icon.width() as usize;
+    let height = icon.height() as usize;
+    let pixels = icon.data();
+    let mut result = Vec::with_capacity(size * size * 4);
+    for y in 0..size {
+        for x in 0..size {
+            let index = (y * height / size * width + x * width / size) * 4;
+            result.extend_from_slice(&pixels[index..index + 4]);
+        }
+    }
+    Some(result)
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn profile_icon_rgba(profile: &Profile, size: usize) -> Vec<u8> {
     #[cfg(target_os = "macos")]
-    if profile.color == "original" {
-        if let Some(icon) = original_icon(profile.provider, size) {
-            let icon = icon.convert_to(icns::PixelFormat::RGBA);
-            let width = icon.width() as usize;
-            let height = icon.height() as usize;
-            let pixels = icon.data();
-            let mut result = Vec::with_capacity(size * size * 4);
-            for y in 0..size {
-                for x in 0..size {
-                    let index = (y * height / size * width + x * width / size) * 4;
-                    result.extend_from_slice(&pixels[index..index + 4]);
-                }
-            }
-            return result;
+    if profile.color == "original" && !profile.provider.is_editor() {
+        if let Some(icon) = detect_native_app(profile.provider)
+            .ok()
+            .and_then(|path| original_icon_rgba(profile.provider, &path, size))
+        {
+            return icon;
         }
     }
+    render_icon_rgba(profile, size, None)
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn render_icon_rgba(profile: &Profile, size: usize, theme: Option<tauri::Theme>) -> Vec<u8> {
+    if profile.color == "original" && profile.provider.is_editor() {
+        // Preserve vendor colors for the uncustomized app. Finder icons are static.
+        let artwork = match (profile.provider, theme) {
+            (Provider::Antigravity, _) => include_bytes!("../../src/assets/antigravity-rgba.bin"),
+            (_, Some(tauri::Theme::Dark)) => {
+                include_bytes!("../../src/assets/cursor-dark-rgba.bin")
+            }
+            (_, Some(tauri::Theme::Light)) => {
+                include_bytes!("../../src/assets/cursor-light-rgba.bin")
+            }
+            _ => include_bytes!("../../src/assets/cursor-rgba.bin"),
+        };
+        return original_editor_rgba(artwork, size);
+    }
     let color = profile_color(profile);
+    let rgb = [1, 3, 5].map(|i| u8::from_str_radix(&color[i..i + 2], 16).unwrap_or(128));
     let mask: &[u8; 128 * 128] = match profile.provider {
         Provider::Claude => include_bytes!("../../src/assets/claude-mask.bin"),
         Provider::Codex => include_bytes!("../../src/assets/openai-mask.bin"),
+        Provider::Antigravity => include_bytes!("../../src/assets/antigravity-mask.bin"),
+        Provider::Cursor => include_bytes!("../../src/assets/cursor-mask.bin"),
     };
-    let rgb: Vec<u8> = (1..7)
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&color[i..i + 2], 16).unwrap_or(128))
-        .collect();
+    let luma = 299 * rgb[0] as u32 + 587 * rgb[1] as u32 + 114 * rgb[2] as u32;
+    let mark = if luma >= 164_000 { 32 } else { 255 };
     let mut pixels = Vec::with_capacity(size * size * 4);
     for y in 0..size {
         for x in 0..size {
-            let mut alpha = 0u32;
+            let mut channels = [0u32; 3];
             let scale = 128 / size;
             for sy in 0..scale {
                 for sx in 0..scale {
-                    alpha += mask[(y * scale + sy) * 128 + x * scale + sx] as u32;
+                    let i = (y * scale + sy) * 128 + x * scale + sx;
+                    let a = u32::from(mask[i]);
+                    for channel in 0..3 {
+                        channels[channel] += mark * a + u32::from(rgb[channel]) * (255 - a);
+                    }
                 }
             }
-            alpha /= (scale * scale) as u32;
             let radius = size as f64 * 0.20;
             let cx = (x as f64 + 0.5).clamp(radius, size as f64 - radius);
             let cy = (y as f64 + 0.5).clamp(radius, size as f64 - radius);
             let distance = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
             let corner_alpha = ((radius + 0.5 - distance).clamp(0.0, 1.0) * 255.0) as u8;
-            for channel in &rgb {
-                pixels.push(((255 * alpha + *channel as u32 * (255 - alpha) + 127) / 255) as u8);
-            }
+            let divisor = (scale * scale) as u32 * 255;
+            pixels.extend(channels.map(|v| ((v + divisor / 2) / divisor) as u8));
             pixels.push(corner_alpha);
         }
     }
     pixels
 }
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn original_editor_rgba(mark: &[u8; 128 * 128 * 4], size: usize) -> Vec<u8> {
+    let scale = 128 / size;
+    let samples = (scale * scale) as u32;
+    let mut pixels = Vec::with_capacity(size * size * 4);
+    for y in 0..size {
+        for x in 0..size {
+            // Average premultiplied samples, then return straight RGBA for native icons.
+            let mut channels = [0u32; 3];
+            let mut alpha = 0u32;
+            for sy in y * scale..(y + 1) * scale {
+                for sx in x * scale..(x + 1) * scale {
+                    let i = (sy * 128 + sx) * 4;
+                    let rgb = &mark[i..i + 3];
+                    let a = u32::from(mark[i + 3]);
+                    alpha += a;
+                    for c in 0..3 {
+                        channels[c] += u32::from(rgb[c]) * a;
+                    }
+                }
+            }
+            pixels.extend(channels.map(|v| ((v + alpha / 2) / alpha.max(1)) as u8));
+            pixels.push(((alpha + samples / 2) / samples) as u8);
+        }
+    }
+    pixels
+}
+
 #[cfg(target_os = "macos")]
 fn create_launcher(root: &Path, profile: &Profile, executable: &Path) -> Result<PathBuf, String> {
     use std::os::unix::fs::PermissionsExt;
@@ -837,14 +970,19 @@ fn create_linux_launcher(
     private_dir(&directory)?;
     let path = directory.join(format!("switchboard-{}.desktop", profile.id));
     let icon_path = directory.join(format!("switchboard-{}.svg", profile.id));
-    let mark = brand_svg(&profile.provider);
+    let mark = match profile.provider {
+        Provider::Claude => include_str!("../../src/assets/claude-normalized.svg"),
+        Provider::Codex => include_str!("../../src/assets/openai-normalized.svg"),
+        Provider::Cursor | Provider::Antigravity => return Err(EDITOR_UNAVAILABLE.into()),
+    };
     let viewbox = mark
         .split("viewBox=\"")
         .nth(1)
         .and_then(|s| s.split('"').next())
         .ok_or("Invalid logo")?;
     let inner = mark
-        .split_once('>')
+        .split_once("<svg")
+        .and_then(|(_, svg)| svg.split_once('>'))
         .and_then(|(_, s)| s.rsplit_once("</svg>"))
         .map(|(s, _)| s)
         .ok_or("Invalid logo")?;
@@ -932,6 +1070,10 @@ fn make_launcher_for_profile(root: &Path, id: Uuid) -> Result<String, String> {
         .into_iter()
         .find(|p| p.id == id && !p.archived)
         .ok_or("Profile not found")?;
+    #[cfg(not(target_os = "macos"))]
+    if profile.provider.is_editor() {
+        return Err(EDITOR_UNAVAILABLE.into());
+    }
     #[cfg(target_os = "macos")]
     {
         let path = create_launcher(root, &profile, &manager_executable()?)?;
@@ -991,6 +1133,12 @@ fn set_login_enabled(_enabled: bool) -> Result<bool, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--claude-status-line")) {
+        usage::reporting::status_line(&context.config().identifier);
+        return;
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -1029,11 +1177,25 @@ pub fn run() {
                     api.prevent_close();
                 }
             }
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::ThemeChanged(_)) {
+                use tauri::Manager;
+                tray::refresh(window.app_handle());
+            }
             #[cfg(not(target_os = "macos"))]
             let _ = (window, event);
         })
         .invoke_handler(tauri::generate_handler![
             list_profiles,
+            usage::local_usage,
+            usage::reporting::claude_reporting_command,
+            usage::reporting::start_reporting_session,
+            usage::reporting::claude_limit_updates,
+            subscriptions::subscription_dates,
+            subscriptions::set_subscription_date,
+            usage::preference::activity_enabled,
+            usage::preference::set_activity_enabled,
+            usage::extras::activity_sources,
             save_profile,
             set_hidden,
             remove_profile,
@@ -1047,7 +1209,7 @@ pub fn run() {
             login_enabled,
             set_login_enabled
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Switchboard AI")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
@@ -1070,8 +1232,57 @@ mod tests {
     use super::*;
     use crate::store::write;
     #[test]
+    fn light_template_icons_have_a_dark_mark() {
+        for provider in Provider::ALL {
+            let profile = Profile {
+                id: Uuid::new_v4(),
+                name: "Light".into(),
+                provider,
+                color: "#ffffff".into(),
+                hidden: false,
+                archived: false,
+            };
+            let icon = profile_icon_rgba(&profile, 128);
+            assert!(icon.chunks_exact(4).any(|p| p == [32, 32, 32, 255]));
+            assert!(icon.chunks_exact(4).any(|p| p == [255, 255, 255, 255]));
+        }
+    }
+    #[test]
+    fn original_editor_artwork_keeps_its_transparency() {
+        for provider in [Provider::Antigravity, Provider::Cursor] {
+            let profile = Profile {
+                id: Uuid::new_v4(),
+                name: "Test".into(),
+                provider,
+                color: "original".into(),
+                hidden: false,
+                archived: false,
+            };
+            for theme in [None, Some(tauri::Theme::Light), Some(tauri::Theme::Dark)] {
+                for size in [16, 64, 128] {
+                    let plain = render_icon_rgba(&profile, size, theme);
+                    assert!(plain.chunks_exact(4).filter(|p| p[3] == 0).count() > size * size / 4);
+                    assert!(plain.chunks_exact(4).any(|p| p[3] == 255));
+                    if provider == Provider::Antigravity {
+                        assert!(plain
+                            .chunks_exact(4)
+                            .any(|p| p[3] == 255 && p[2].saturating_sub(p[0]) > 40));
+                    } else if let Some(theme) = theme {
+                        let ink = if theme == tauri::Theme::Dark {
+                            [237, 236, 236, 255]
+                        } else {
+                            [38, 37, 30, 255]
+                        };
+                        assert!(plain.chunks_exact(4).any(|p| p == ink));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn brand_icons_keep_white_marks_when_background_changes() {
-        for provider in [Provider::Claude, Provider::Codex] {
+        for provider in Provider::ALL {
             let mut profile = Profile {
                 id: Uuid::new_v4(),
                 name: "Test".into(),
@@ -1086,6 +1297,14 @@ mod tests {
                 let green = profile_icon_rgba(&profile, size);
                 assert_eq!(orange.len(), size * size * 4);
                 assert_eq!(orange[3], 0);
+                // The full interior remains solid, including the area around the mark.
+                for y in size / 5..size * 4 / 5 {
+                    for x in size / 5..size * 4 / 5 {
+                        let i = (y * size + x) * 4;
+                        assert_eq!(green[i + 3], 255);
+                        assert!(green[i] >= 40 && green[i + 1] >= 169 && green[i + 2] >= 154);
+                    }
+                }
                 let pairs = orange.chunks_exact(4).zip(green.chunks_exact(4));
                 if size == 16 {
                     // Antialiasing can keep the menu-sized mark below pure white.
@@ -1145,7 +1364,7 @@ mod tests {
             hidden: false,
             archived: false,
         };
-        write(d.path(), &[p.clone()]).unwrap();
+        write(d.path(), std::slice::from_ref(&p)).unwrap();
         assert_eq!(read(d.path()).unwrap()[0].id, p.id);
         fs::write(d.path().join("profiles.json"), b"broken").unwrap();
         assert!(read(d.path()).is_err());

@@ -1,0 +1,7 @@
+{
+  "identifier": "macos-titlebar",
+  "description": "Drag the main window from its overlay title bar on macOS.",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging"]
+}
