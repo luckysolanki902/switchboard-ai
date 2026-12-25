@@ -29,7 +29,7 @@ The macOS Rust suite includes a deterministic simulated race in which another pr
 
 A packaged debug build on macOS 27.0.1 confirmed that the native tray menu received valid 16-point bitmaps and explicit image visibility for the existing and added rows for both vendors. The Settings dialog was also checked in the packaged app using disposable profile data.
 
-For disposable UI smoke tests, debug builds accept an absolute `SWITCHBOARD_TEST_DATA_DIR` path to an isolated profile store. This override is not compiled into release builds. Do not use it as a security boundary or as evidence of account isolation.
+For disposable UI smoke tests, debug builds accept an absolute `SWITCHBOARD_TEST_DATA_DIR` path to an isolated profile store. Existing apps still use their usual local activity sources. Leave **Local activity** off unless you are in a disposable OS account with synthetic data. Release builds ignore this override.
 
 The manual Package installers workflow builds a DMG, an NSIS installer, and a Debian package. It stores them as workflow artifacts for installation testing. Publish release assets only after signing, installation, startup at login, coexistence and callback checks pass.
 

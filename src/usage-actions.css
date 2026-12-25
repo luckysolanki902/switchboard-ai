@@ -1,0 +1,73 @@
+.usage-actions {
+  display: grid;
+  gap: 12px;
+  margin-inline: 23px;
+  padding: 0 0 16px;
+  font-size: 12px;
+}
+#inspector .usage-actions { margin: 12px 0 0; padding-bottom: 0; }
+.usage-actions button {
+  color: var(--link);
+  font-weight: 500;
+  min-height: 26px;
+  border-radius: 7px;
+}
+.usage-actions [data-usage-action="claude"] {
+  justify-self: start;
+  padding: 3px 10px;
+  background: var(--subtle);
+  color: var(--text);
+  border-radius: 9px;
+}
+.usage-actions [data-usage-action="claude"]:hover { background: var(--selection); }
+.expiry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 11px;
+}
+.expiry-row > span { font-size: 12.5px; font-weight: 500; }
+.usage-actions .dates-missing { margin-top: -10px; color: var(--secondary); }
+.expiry-row button:hover, #usage-dialog [data-clear]:hover { text-decoration: underline; }
+#usage-dialog { width: min(440px, 92vw); overflow-wrap: anywhere; }
+#usage-dialog h2 { font-size: 18px; }
+#usage-dialog p { margin-top: 11px; font-size: 13px; line-height: 1.48; }
+#usage-dialog #usage-profile { margin-top: 4px; font-weight: 500; }
+#usage-dialog .expiry-field {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 500;
+  gap: 12px;
+}
+#usage-dialog input, #usage-dialog textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--subtle);
+  color: var(--text);
+}
+#usage-dialog textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  margin-top: 15px;
+  font: 12px/1.45 ui-monospace, monospace;
+}
+#usage-dialog .form-actions { margin-top: 20px; gap: 7px; flex-wrap: wrap; }
+#usage-dialog .button { padding-inline: 13px; font-size: 13px; border-radius: 11px; }
+#usage-dialog [data-cancel]:hover { background: var(--hover); }
+#usage-dialog [data-clear] { margin-right: auto; color: var(--link); padding-inline: 0; }
+#usage-dialog .usage-error { color: light-dark(#a12d28, #ffaaa5); }
+#usage-dialog p:empty { margin: 0; }
+#usage-dialog button:disabled { cursor: default; }
+
+@container (max-width: 560px) {
+  .usage-actions { margin-inline: 16px; }
+}
