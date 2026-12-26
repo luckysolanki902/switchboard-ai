@@ -9,6 +9,8 @@ use uuid::Uuid;
 #[cfg(target_os = "macos")]
 mod editor_launch;
 #[cfg(target_os = "macos")]
+mod legacy;
+#[cfg(target_os = "macos")]
 mod mac_original;
 #[cfg(target_os = "macos")]
 mod mac_spawn;
@@ -70,7 +72,7 @@ const EDITOR_UNAVAILABLE: &str = "Managed editor profiles are currently availabl
 
 #[tauri::command]
 async fn list_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
-    store_task(app, read).await
+    store::load_profiles(app).await
 }
 
 #[tauri::command]
