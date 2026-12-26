@@ -93,6 +93,45 @@ pub(super) fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
+/// Folders that an earlier Switchboard release created for a profile. A missing
+/// account home means that the profile uses the provider's default one.
+#[derive(serde::Deserialize)]
+pub(super) struct LinkedProfile {
+    pub(super) desktop: PathBuf,
+    pub(super) account_home: Option<PathBuf>,
+}
+
+/// Finds the existing folders of a profile carried over from an earlier release.
+/// An unusable record is an error. Falling back to a new folder would open the
+/// profile signed out and without its sessions.
+pub(super) fn linked_profile(root: &Path, id: uuid::Uuid) -> Result<Option<LinkedProfile>, String> {
+    let path = root
+        .join("linked-native-profiles")
+        .join(format!("{id}.json"));
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if metadata.is_file() && !is_link(&metadata) => {}
+        Ok(_) => return Err("Use a private local file for the profile location.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Could not read the profile location: {error}")),
+    }
+    let bytes =
+        fs::read(&path).map_err(|error| format!("Could not read the profile location: {error}"))?;
+    let linked: LinkedProfile = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Invalid saved profile location: {error}"))?;
+    for folder in std::iter::once(&linked.desktop).chain(&linked.account_home) {
+        let usable = folder.is_absolute()
+            && fs::symlink_metadata(folder)
+                .is_ok_and(|metadata| metadata.is_dir() && !is_link(&metadata));
+        if !usable {
+            return Err(format!(
+                "The existing folder for this profile is unavailable: {}. The profile was not opened, so its sessions stay where they are.",
+                folder.display()
+            ));
+        }
+    }
+    Ok(Some(linked))
+}
+
 pub(super) fn lock_store(root: &Path) -> Result<fs::File, String> {
     private_dir(root)?;
     let file = fs::OpenOptions::new()

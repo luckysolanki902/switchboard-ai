@@ -216,10 +216,12 @@ mod mac {
             {
                 return Err(UNAVAILABLE.into());
             }
-            let mut dir = root.to_owned();
-            for part in ["native-profiles", &id.to_string(), "claude-code"] {
-                dir.push(part);
-                store::private_dir(&dir)?;
+            if store::linked_profile(root, id)?.is_none() {
+                let mut dir = root.to_owned();
+                for part in ["native-profiles", &id.to_string(), "claude-code"] {
+                    dir.push(part);
+                    store::private_dir(&dir)?;
+                }
             }
         }
         source_dir(home, root, Provider::Claude, id)

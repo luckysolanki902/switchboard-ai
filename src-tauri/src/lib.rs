@@ -548,6 +548,38 @@ fn is_desktop_session_variable(key: &str) -> bool {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn profile_command(executable: &Path, data: &Path) -> Command {
+    let mut command = desktop_command(executable);
+    let mut user_data_arg = std::ffi::OsString::from("--user-data-dir=");
+    user_data_arg.push(data.as_os_str());
+    command.arg(user_data_arg);
+    command
+}
+
+// Keep using the folders of a profile from an earlier release, including its own
+// vendor configuration. Without an account home, the vendor default applies.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn linked_native_command(
+    provider: Provider,
+    executable: &Path,
+    linked: &store::LinkedProfile,
+) -> Result<Command, String> {
+    let mut command = profile_command(executable, &linked.desktop);
+    let home_variable = match provider {
+        Provider::Codex => {
+            command.env("CODEX_ELECTRON_USER_DATA_PATH", &linked.desktop);
+            "CODEX_HOME"
+        }
+        Provider::Claude => "CLAUDE_CONFIG_DIR",
+        Provider::Antigravity | Provider::Cursor => return Err("Unsupported editor launch.".into()),
+    };
+    if let Some(home) = &linked.account_home {
+        command.env(home_variable, home);
+    }
+    Ok(command)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 fn prepare_native_command(
     root: &Path,
     profile: &Profile,
@@ -556,6 +588,11 @@ fn prepare_native_command(
     #[cfg(not(target_os = "macos"))]
     if profile.provider.is_editor() {
         return Err(EDITOR_UNAVAILABLE.into());
+    }
+    if !profile.provider.is_editor() {
+        if let Some(linked) = store::linked_profile(root, profile.id)? {
+            return linked_native_command(profile.provider, executable, &linked);
+        }
     }
     let profiles_dir = root.join("native-profiles");
     private_dir(&profiles_dir)?;
@@ -567,10 +604,7 @@ fn prepare_native_command(
     if profile.provider.is_editor() {
         return editor_launch::prepare(profile.provider, executable, &base, &data);
     }
-    let mut command = desktop_command(executable);
-    let mut user_data_arg = std::ffi::OsString::from("--user-data-dir=");
-    user_data_arg.push(data.as_os_str());
-    command.arg(user_data_arg);
+    let mut command = profile_command(executable, &data);
     match profile.provider {
         Provider::Codex => {
             let home = base.join("codex-home");
@@ -1462,6 +1496,62 @@ mod tests {
         assert!(command_a
             .get_envs()
             .any(|(key, value)| key == "CODEX_HOME" && value == Some(home.as_os_str())));
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn a_linked_profile_keeps_its_existing_folders() {
+        for (provider, variable) in [
+            (Provider::Claude, "CLAUDE_CONFIG_DIR"),
+            (Provider::Codex, "CODEX_HOME"),
+        ] {
+            for own_home in [true, false] {
+                let root = tempfile::tempdir().unwrap();
+                let earlier = tempfile::tempdir().unwrap();
+                let desktop = earlier.path().join("desktop");
+                let home = earlier.path().join("account");
+                fs::create_dir(&desktop).unwrap();
+                fs::create_dir(&home).unwrap();
+                let profile = Profile {
+                    id: Uuid::new_v4(),
+                    name: "Earlier".into(),
+                    provider,
+                    color: "#123456".into(),
+                    hidden: false,
+                    archived: false,
+                };
+                let links = root.path().join("linked-native-profiles");
+                fs::create_dir(&links).unwrap();
+                let record = links.join(format!("{}.json", profile.id));
+                let account_home = own_home.then_some(&home);
+                fs::write(
+                    &record,
+                    serde_json::json!({"desktop": desktop, "account_home": account_home})
+                        .to_string(),
+                )
+                .unwrap();
+                let prepare =
+                    || prepare_native_command(root.path(), &profile, Path::new("/bin/true"));
+
+                let command = prepare().unwrap();
+                let mut expected = std::ffi::OsString::from("--user-data-dir=");
+                expected.push(&desktop);
+                assert_eq!(command.get_args().collect::<Vec<_>>(), [expected]);
+                let value = command
+                    .get_envs()
+                    .find(|(key, _)| *key == variable)
+                    .and_then(|(_, value)| value);
+                assert_eq!(value, account_home.map(|path| path.as_os_str()));
+                assert_eq!(home.read_dir().unwrap().count(), 0);
+
+                // An unusable link must not open an empty replacement profile.
+                fs::remove_dir(&desktop).unwrap();
+                assert!(prepare().unwrap_err().contains("unavailable"));
+                fs::write(&record, "broken").unwrap();
+                assert!(prepare().is_err());
+                assert!(!desktop.exists());
+                assert!(!root.path().join("native-profiles").exists());
+            }
+        }
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]

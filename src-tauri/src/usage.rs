@@ -72,6 +72,13 @@ fn source_dir(home: &Path, data: &Path, provider: Provider, id: Option<Uuid>) ->
             profiles
                 .iter()
                 .find(|p| p.id == id && p.provider == provider && !p.archived && !p.hidden)?;
+            if !provider.is_editor() {
+                if let Some(linked) = store::linked_profile(data, id).ok()? {
+                    return linked
+                        .account_home
+                        .or_else(|| source_dir(home, data, provider, None));
+                }
+            }
             (
                 data,
                 vec![
@@ -203,6 +210,49 @@ mod tests {
             store::write(data, &[profile]).unwrap();
             assert_eq!(source_dir(data, data, provider, id), None);
         }
+    }
+
+    #[test]
+    fn a_linked_profile_reads_its_existing_account_home() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("data");
+        let desktop = temp.path().join("desktop");
+        let account = temp.path().join("account");
+        let original = temp.path().join(".claude");
+        let links = root.join("linked-native-profiles");
+        for dir in [&desktop, &account, &original, &links] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let profile = Profile {
+            id: Uuid::new_v4(),
+            name: "Earlier".into(),
+            provider: Provider::Claude,
+            color: "original".into(),
+            hidden: false,
+            archived: false,
+        };
+        store::write(&root, std::slice::from_ref(&profile)).unwrap();
+        // A folder left behind by a release that ignored links must not win.
+        std::fs::create_dir_all(
+            root.join("native-profiles")
+                .join(profile.id.to_string())
+                .join("claude-code"),
+        )
+        .unwrap();
+        let record = links.join(format!("{}.json", profile.id));
+        for (saved, expected) in [(Some(&account), &account), (None, &original)] {
+            let json = serde_json::json!({"desktop": desktop, "account_home": saved});
+            std::fs::write(&record, json.to_string()).unwrap();
+            assert_eq!(
+                source_dir(temp.path(), &root, Provider::Claude, Some(profile.id)).as_ref(),
+                Some(expected)
+            );
+        }
+        std::fs::write(&record, "broken").unwrap();
+        assert_eq!(
+            source_dir(temp.path(), &root, Provider::Claude, Some(profile.id)),
+            None
+        );
     }
 
     #[test]
