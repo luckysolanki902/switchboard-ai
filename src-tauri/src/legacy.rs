@@ -68,23 +68,30 @@ fn import(root: &Path, home: &Path, saved: &[Profile]) -> Result<Vec<Profile>, S
         let id = profile_id(&entry.id);
         let listed = saved.iter().chain(&added).any(|p| p.id == id);
         let link = link_path(root, id);
-        if listed && link.symlink_metadata().is_ok() {
+        let linked = link.symlink_metadata().is_ok();
+        if listed && linked {
             continue;
         }
-        let folders = match folders(&base, home, entry) {
+        // 1.x counted visible characters, so its names can exceed the limit here.
+        let name: String = entry.name.chars().take(60).collect();
+        let folders = match validate(&name, &entry.color)
+            .and_then(|()| (!linked).then(|| folders(&base, home, entry)).transpose())
+        {
             Ok(folders) => folders,
             Err(error) => {
                 eprintln!("Skipped a Switchboard 1.x profile: {error}");
                 continue;
             }
         };
-        private_dir(&root.join("linked-native-profiles"))?;
-        let record = serde_json::to_vec_pretty(&folders).map_err(|error| error.to_string())?;
-        store::atomic_write(&link, &record)?;
+        if let Some(folders) = folders {
+            private_dir(&root.join("linked-native-profiles"))?;
+            let record = serde_json::to_vec_pretty(&folders).map_err(|error| error.to_string())?;
+            store::atomic_write(&link, &record)?;
+        }
         if !listed {
             added.push(Profile {
                 id,
-                name: entry.name.clone(),
+                name,
                 provider: entry.app,
                 color: entry.color.clone(),
                 hidden: config.hidden.contains(&entry.id),
@@ -102,10 +109,9 @@ fn profile_id(legacy_id: &str) -> Uuid {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, name.as_bytes())
 }
 
-// Follows the 1.x rules for names and locations. Nothing from its profile list
+// Follows the 1.x rules for locations. Nothing from its profile list
 // can point outside its own profile folder or a dot folder in the home folder.
 fn folders(base: &Path, home: &Path, entry: &Entry) -> Result<LinkedProfile, String> {
-    validate(&entry.name, &entry.color)?;
     let stock = match entry.app {
         Provider::Claude => ".claude",
         Provider::Codex => ".codex",
@@ -137,6 +143,12 @@ fn folders(base: &Path, home: &Path, entry: &Entry) -> Result<LinkedProfile, Str
         None => Some(own.join(&stock[1..])),
     };
     let desktop = own.join("desktop");
+    // 1.x creates a profile's own account folder at launch if it is not there yet.
+    if let (None, Some(folder), true) =
+        (&entry.adopted_folder, &account_home, existing_dir(&desktop))
+    {
+        private_dir(folder)?;
+    }
     for folder in std::iter::once(&desktop).chain(&account_home) {
         if !existing_dir(folder) {
             return Err(format!("{} is unavailable.", folder.display()));
@@ -284,6 +296,32 @@ mod tests {
         assert!(store::linked_profile(&f.root, f.read()[0].id)
             .unwrap()
             .is_some());
+
+        // A lost profile list is rebuilt around the existing record.
+        fs::write(&link, "kept").unwrap();
+        fs::remove_file(f.root.join("profiles.json")).unwrap();
+        let _ = fs::remove_file(f.root.join("profiles.json.bak"));
+        assert_eq!(f.read()[0].name, "Work");
+        assert_eq!(fs::read_to_string(&link).unwrap(), "kept");
+    }
+
+    #[test]
+    fn accepts_long_names_and_a_missing_own_account_folder() {
+        let f = Fixture::new();
+        let own = f.base.join("profiles/aaaaaaaaaaaa");
+        fs::create_dir_all(own.join("desktop")).unwrap();
+        // Fifteen visible characters in 1.x, but 105 Unicode scalars.
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}".repeat(15);
+        f.config(json!([entry("aaaaaaaaaaaa", "claude", &family)]));
+        let profiles = f.read();
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].name.chars().count(), 60);
+        assert_eq!(store::read(&f.root).unwrap().len(), 1);
+        let linked = store::linked_profile(&f.root, profiles[0].id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(linked.account_home, Some(own.join("claude")));
+        assert!(own.join("claude").is_dir());
     }
 
     #[test]
