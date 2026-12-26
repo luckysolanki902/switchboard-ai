@@ -2,7 +2,7 @@ use super::{
     detect_native_app, launch_existing_app, original_icon_rgba, render_icon_rgba, set_hidden,
     Profile, Provider,
 };
-use crate::store::{read, read_app_labels, store_task, AppLabels};
+use crate::store::{load_profiles, read_app_labels, store_task, AppLabels};
 use muda::{
     CheckMenuItem, ContextMenu, Icon, IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu,
 };
@@ -83,10 +83,8 @@ async fn refresh_menu(app: &AppHandle) -> Result<(), String> {
     };
     let state = app.state::<MenuRefresh>();
     let _refresh = state.0.lock().await;
-    let (profiles, labels) = store_task(app.clone(), |root| {
-        Ok((read(root)?, read_app_labels(root)?))
-    })
-    .await?;
+    let profiles = load_profiles(app.clone()).await?;
+    let labels = store_task(app.clone(), read_app_labels).await?;
     let handle = app.clone();
     let (installed, login) = tauri::async_runtime::spawn_blocking(move || {
         let installed = Provider::ALL

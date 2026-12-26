@@ -17,6 +17,8 @@
 - **Start with the apps you already use.** Switchboard detects installed apps and gives each original app its own **Open** action.
 - **Make profiles easy to recognize.** Choose **New profile**. The menu beside the name lists installed apps that support profiles. Choose one of ten colors below the name. Changing apps keeps the name and any color you picked.
 
+- **Keep your 1.x profiles.** On macOS, profiles you added in Switchboard 1.x appear automatically and open with their existing folders, sign-ins and sessions. The 1.x data stays where it is, so keep `~/Library/Application Support/Switchboard`.
+
 <details>
 <summary>See the profile editor</summary>
 

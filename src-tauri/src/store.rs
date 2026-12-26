@@ -95,19 +95,27 @@ pub(super) fn is_link(metadata: &fs::Metadata) -> bool {
 
 /// Folders that an earlier Switchboard release created for a profile. A missing
 /// account home means that the profile uses the provider's default one.
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct LinkedProfile {
     pub(super) desktop: PathBuf,
     pub(super) account_home: Option<PathBuf>,
+}
+
+pub(super) fn link_path(root: &Path, id: uuid::Uuid) -> PathBuf {
+    root.join("linked-native-profiles")
+        .join(format!("{id}.json"))
+}
+
+pub(super) fn existing_dir(path: &Path) -> bool {
+    path.is_absolute()
+        && fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir() && !is_link(&metadata))
 }
 
 /// Finds the existing folders of a profile carried over from an earlier release.
 /// An unusable record is an error. Falling back to a new folder would open the
 /// profile signed out and without its sessions.
 pub(super) fn linked_profile(root: &Path, id: uuid::Uuid) -> Result<Option<LinkedProfile>, String> {
-    let path = root
-        .join("linked-native-profiles")
-        .join(format!("{id}.json"));
+    let path = link_path(root, id);
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.is_file() && !is_link(&metadata) => {}
         Ok(_) => return Err("Use a private local file for the profile location.".into()),
@@ -119,10 +127,7 @@ pub(super) fn linked_profile(root: &Path, id: uuid::Uuid) -> Result<Option<Linke
     let linked: LinkedProfile = serde_json::from_slice(&bytes)
         .map_err(|error| format!("Invalid saved profile location: {error}"))?;
     for folder in std::iter::once(&linked.desktop).chain(&linked.account_home) {
-        let usable = folder.is_absolute()
-            && fs::symlink_metadata(folder)
-                .is_ok_and(|metadata| metadata.is_dir() && !is_link(&metadata));
-        if !usable {
+        if !existing_dir(folder) {
             return Err(format!(
                 "The existing folder for this profile is unavailable: {}. The profile was not opened, so its sessions stay where they are.",
                 folder.display()
@@ -155,6 +160,22 @@ pub(super) fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         return Ok(path);
     }
     app.path().app_data_dir().map_err(|e| e.to_string())
+}
+/// The saved profiles, including any that the earlier 1.x app still lists on this Mac.
+pub(super) async fn load_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
+    // Never bring real profiles into the disposable data of a UI smoke test.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("SWITCHBOARD_TEST_DATA_DIR").is_some() {
+        return store_task(app, read).await;
+    }
+    #[cfg(target_os = "macos")]
+    if let Ok(home) = app.path().home_dir() {
+        return store_task(app, move |root| {
+            super::legacy::read_with_import(root, &home)
+        })
+        .await;
+    }
+    store_task(app, read).await
 }
 pub(super) async fn store_task<T: Send + 'static>(
     app: tauri::AppHandle,
