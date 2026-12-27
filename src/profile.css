@@ -121,20 +121,49 @@ button.selected-app:hover, .selected-app[aria-expanded=true] { background: var(-
 #editor .form-actions { margin-top: 20px; }
 #editor .form-actions .button { border-radius: 11px; min-height: 34px; }
 #editor-cancel:not(:hover) { background: none; color: var(--secondary); }
-#history-dialog { width: min(480px, 94vw); overflow-wrap: anywhere; }
+#history-dialog { width: min(500px, 94vw); overflow-wrap: anywhere; padding: 19px 23px; }
+#history-dialog .dialog-heading { margin-right: -6px; }
 #history-dialog h2 { font-size: 18px; }
-#history-dialog p { font-size: 13px; margin-top: 12px; }
-#history-dialog #history-profile { margin-top: 4px; font-weight: 500; }
+#history-dialog p { font-size: 13px; margin-top: 10px; }
+.history-question { margin-top: 13px; }
+#history-dialog #history-help { margin-top: 4px; }
+.history-check, .history-empty {
+  margin-top: 14px;
+  padding: 9px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+}
+.history-target, .history-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.history-target label { flex: none; font-size: 13px; font-weight: 550; }
+#history-profile {
+  min-width: 0;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  text-align: right;
+  padding: 3px 4px;
+  border: none;
+  background: var(--subtle);
+  border-radius: 6px;
+}
+#history-profile:disabled { appearance: none; opacity: 1; color: var(--text); -webkit-text-fill-color: currentColor; background: none; cursor: default; }
+.history-readout { color: var(--secondary); font-size: 12.5px; margin: 3px -4px -2px 0; }
+.history-readout .icon-button { height: 25px; width: 25px; flex: none; }
+.history-readout svg { width: 15px; height: 15px; }
+#history-dialog button:disabled { cursor: default; }
 #history-dialog #history-notice, #history-dialog [role=status] { color: var(--text); }
-.history-options { margin-top: 16px; padding: 0 14px; border-radius: 13px; background: var(--subtle); }
-.history-options section { padding: 14px 0; display: flex; align-items: center; gap: 12px; }
+.history-options { margin-top: 12px; padding: 0 14px; border-radius: 13px; background: var(--subtle); }
+.history-options section { padding: 12px 0; display: flex; align-items: center; gap: 12px; }
 .history-options section + section { border-top: 1px solid var(--hairline); }
 #history-dialog .history-options p { margin-top: 4px; }
 #history-dialog .button { border-radius: 10px; padding-inline: 12px; font-size: 13px; }
 #history-dialog .history-scope { font-size: 12px; }
 #history-dialog [role=alert] { color: light-dark(#a12d28, #ffaaa5); }
 #history-dialog p:empty { margin: 0; }
-#history-dialog .form-actions { margin-top: 16px; }
 @media (max-width: 420px) {
   #editor { padding-inline: 16px; }
   .color-grid { display: grid; grid-template-columns: repeat(5, auto); row-gap: 4px; }

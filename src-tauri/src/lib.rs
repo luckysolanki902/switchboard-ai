@@ -1230,6 +1230,8 @@ pub fn run() {
             list_profiles,
             #[cfg(target_os = "macos")]
             claude_history::claude_history,
+            #[cfg(target_os = "macos")]
+            claude_history::claude_history_status,
             usage::local_usage,
             usage::reporting::claude_reporting_command,
             usage::reporting::start_reporting_session,

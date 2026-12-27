@@ -41,13 +41,15 @@ Email sign-in helps you choose the intended address. The browser or operating sy
 
 Reopen the **same saved profile** after an update or sign-in. If it is hidden or archived, use **Hidden → Show profile** or **Archive → Restore**. Creating another profile with the same name gives it a new folder. Switchboard warns before you do that.
 
-For local Code sessions in a Switchboard-managed Claude profile, use **… → Session history**. Finish your work and quit Claude before either action.
+Open **Troubleshooting** in the dashboard sidebar or use the **?** button when the sidebar is collapsed. Choose a managed Claude profile to compare backup files with local Desktop records. The check works while Claude is running and does not read transcript contents. A match tells you that an entry exists on disk. Claude still controls what appears in its sidebar.
+
+You can also open **… → Session history** on a profile. Finish your work and quit Claude before backing up or restoring.
 
 1. **Before signing out or updating**, choose **Back up**. Check the saved and skipped counts.
 2. **If sessions are missing afterward**, verify the account and workspace in the original profile, quit Claude, then choose **Restore missing**. Open that profile again and check Code. Existing records stay in place.
 
 <p align="center">
-  <img src="docs/images/claude-history.webp" width="540" alt="Session history options for the sample Claude Research profile with Back up and Restore missing buttons.">
+  <img src="docs/images/claude-history.webp" width="560" alt="Troubleshooting with four sample backups, three matching Desktop records and separate backup and restore controls.">
 </p>
 
 Backups are manual and contain unencrypted transcripts that can include secrets. This feature requires the original profile folders and a single recognized account and workspace. It excludes Chat, Cowork, terminal-only sessions and linked 1.x profiles. See [storage, cleanup and recovery limits](docs/CLAUDE-HISTORY.md).
