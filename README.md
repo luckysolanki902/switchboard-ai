@@ -37,6 +37,21 @@
 
 Email sign-in helps you choose the intended address. The browser or operating system can still send a callback to a different window. Switchboard cannot guarantee account separation.
 
+### Keep Claude Code history on macOS
+
+Reopen the **same saved profile** after an update or sign-in. If it is hidden or archived, use **Hidden → Show profile** or **Archive → Restore**. Creating another profile with the same name gives it a new folder. Switchboard warns before you do that.
+
+For local Code sessions in a Switchboard-managed Claude profile, use **… → Session history**. Finish your work and quit Claude before either action.
+
+1. **Before signing out or updating**, choose **Back up**. Check the saved and skipped counts.
+2. **If sessions are missing afterward**, verify the account and workspace in the original profile, quit Claude, then choose **Restore missing**. Open that profile again and check Code. Existing records stay in place.
+
+<p align="center">
+  <img src="docs/images/claude-history.webp" width="540" alt="Session history options for the sample Claude Research profile with Back up and Restore missing buttons.">
+</p>
+
+Backups are manual and contain unencrypted transcripts that can include secrets. This feature requires the original profile folders and a single recognized account and workspace. It excludes Chat, Cowork, terminal-only sessions and linked 1.x profiles. See [storage, cleanup and recovery limits](docs/CLAUDE-HISTORY.md).
+
 ## Usage, resets and subscription expiry
 
 Turn on **Local activity** once to see the last seven days across visible profiles. It starts off. Choose a profile tab, or use the searchable picker when there are more than five profiles or the tabs run out of room. Details appear beside the dashboard in wide windows and inline in smaller ones.

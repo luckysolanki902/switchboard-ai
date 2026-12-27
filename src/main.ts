@@ -1,6 +1,7 @@
 import { esc, isExtra, label, names, type AppProvider as Provider, type Provider as SourceProvider, type Source } from './usage';
 import { Dashboard } from './dashboard';
 import { loadDates } from './usage-actions';
+import { openHistory } from './history';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import './style.css';
@@ -98,6 +99,7 @@ const icons = {
   hidden: '<path d="M3 3l18 18M9.9 5.3Q17 4 22 12a14 14 0 0 1-3 4M6 6.8A16 16 0 0 0 2 12q6 9.5 14.4 5.8M10 10a3 3 0 0 0 4 4"/>',
   show: '<path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/>',
   archive: '<rect x="2.5" y="4" width="19" height="4.5" rx="1.5"/><path d="M4.5 9v9a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9m-10 4h5"/>',
+  history: '<path d="M3 4v6h6M3 10a9 9 0 1 1 1 6m8-9v5l3 2"/>',
   search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   power: '<path d="M12 2v10M6.3 5.8a9 9 0 1 0 11.4 0"/>',
@@ -165,6 +167,7 @@ function profileRow(source: Source, profile?: Profile) {
       <summary aria-label="Manage ${esc(name)}" title="Manage profile">${icon('menu')}</summary>
       <div class="menu-panel">
         <button data-action="edit" data-id="${id}">${icon('edit')} Edit profile</button>
+        ${supportsHistory(profile) ? `<button data-action="history" data-id="${id}" aria-haspopup="dialog">${icon('history')} Session history…</button>` : ''}
         ${canLaunch(source) ? `<button data-action="shortcut" data-id="${id}">${icon('shortcut')} Create shortcut</button>` : ''}
         <button data-action="hide" data-id="${id}">${icon(profile.hidden ? 'show' : 'hidden')} ${profile.hidden ? 'Show' : 'Hide'} profile</button>
         <button data-action="remove" data-id="${id}">${icon('archive')} Archive profile</button>
@@ -172,6 +175,10 @@ function profileRow(source: Source, profile?: Profile) {
     </details>` : isExtra(provider) ? '' :
     `<button class="icon-button edit" data-desktop="${provider}" aria-label="Edit existing ${names[provider]} profile" title="Edit profile">${icon('edit')}</button>`}
   </article>`;
+}
+
+function supportsHistory(profile: Profile) {
+  return mac && profile.provider === 'claude' && !profile.hidden && !profile.archived;
 }
 
 function sourcesFor(provider: SourceProvider, target: View): Source[] {
@@ -327,7 +334,10 @@ function render(refresh = false) {
     menu.ontoggle = () => {
       if (!menu.open) return;
       const rect = menu.getBoundingClientRect();
-      menu.classList.toggle('above', rect.bottom + 182 > innerHeight && rect.top > 200);
+      const bounds = el('.content').getBoundingClientRect();
+      const spaceBelow = bounds.bottom - rect.bottom;
+      const needed = menu.querySelector<HTMLElement>('.menu-panel')!.offsetHeight + 8;
+      menu.classList.toggle('above', spaceBelow < needed && rect.top - bounds.top > spaceBelow);
     };
   });
 
@@ -429,6 +439,13 @@ app.addEventListener('click', event => {
   if (action === 'edit') {
     button.closest('details')?.removeAttribute('open');
     openEditor(profile.provider, profile);
+  } else if (action === 'history' && supportsHistory(profile)) {
+    button.closest('details')?.removeAttribute('open');
+    openHistory(app, profile, async () => {
+      await flushMenuProfiles();
+      const summary = el<HTMLElement>(`.profile-row[data-key="${CSS.escape(profile.id)}"] summary`);
+      (summary ?? el('nav button[aria-pressed="true"]'))?.focus({ preventScroll: true });
+    });
   } else if (action === 'open') {
     void operate(button, () => invoke<void>('launch_profile', { id: profile.id }));
   } else {
@@ -561,6 +578,10 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
       </div>
     </fieldset>
     <p class="app-note"></p>
+    <div class="history-warning" hidden>
+      <p id="history-hint" role="status"></p>
+      <label><input type="checkbox" required disabled aria-describedby="history-hint">Create separate profile</label>
+    </div>
     <div class="form-actions">
       <button type="button" class="button secondary" id="editor-cancel">Cancel</button>
       <button type="submit" class="button primary">${creating ? 'Create profile' : 'Save'}</button>
@@ -569,6 +590,20 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
 
   const form = editor.querySelector('form')!;
   const nameInput = form.querySelector<HTMLInputElement>('input[name=name]')!;
+  const warning = form.querySelector<HTMLElement>('.history-warning')!;
+  const separate = warning.querySelector('input')!;
+  const hint = warning.querySelector('p')!;
+  function checkHistory() {
+    const key = (value: string) => value.trim().normalize().toLowerCase();
+    const name = key(nameInput.value);
+    const matches = creating && provider === 'claude' && name
+      ? profiles.filter(p => p.provider === 'claude' && key(p.name) === name)
+      : [];
+    warning.hidden = separate.disabled = !matches.length;
+    if (!matches.length) return;
+    const locations = new Set(matches.map(p => p.archived ? 'Archive → Restore' : p.hidden ? 'Hidden → Show profile' : 'Home'));
+    hint.textContent = `A Claude profile with this name already exists. To keep its history, use ${[...locations].join(' or ')}. A new profile starts with an empty history.`;
+  }
   const swatches = form.querySelectorAll<HTMLInputElement>('input[name=color]');
   const selectedApp = el('.selected-app');
   function paintColor() {
@@ -582,10 +617,12 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
     });
     if (canChoose) selectedApp.setAttribute('aria-label', `Choose app, ${names[provider]}`);
     el('.app-note').textContent = primary ? 'These changes appear only in Switchboard.' :
-      provider === 'claude' ? 'Choose “Continue with email” and skip “Continue with Google”. Check the account after sign-in.' :
+      provider === 'claude' ? 'Choose “Continue with email” and skip “Continue with Google”. After sign-in, check the account and reopen the saved profile for its history.' :
       provider === 'antigravity' ? 'Google sign-in may be shared across Antigravity profiles.' :
       provider === 'cursor' ? 'Grok Build sign-in may be shared across profiles.' :
       'Separate profile folders don’t guarantee separate accounts.';
+    separate.checked = false;
+    checkHistory();
     paintColor();
   }
   setupAppPicker(editor, choice => {
@@ -600,7 +637,11 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
       paintColor();
     };
   });
-  nameInput.oninput = () => nameInput.setCustomValidity('');
+  nameInput.oninput = () => {
+    nameInput.setCustomValidity('');
+    separate.checked = false;
+    checkHistory();
+  };
   updateApp();
   form.onsubmit = event => {
     event.preventDefault();
@@ -610,6 +651,8 @@ function openEditor(provider: Provider, profile?: Profile, primary = false) {
       nameInput.reportValidity();
       return;
     }
+    checkHistory();
+    if (!separate.reportValidity()) return;
     const selectedId = profile?.id;
     void operate(form.querySelector('button[type=submit]')!, async () => {
       const details = { provider, name, color };

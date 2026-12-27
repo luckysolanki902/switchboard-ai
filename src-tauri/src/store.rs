@@ -61,9 +61,13 @@ pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
-// Locks the store across manager processes as well as threads.
 pub(super) fn private_dir(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|e| e.to_string())?;
+    require_private_dir(path)
+}
+
+// Check an existing directory without ever creating an empty replacement.
+pub(super) fn require_private_dir(path: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !metadata.is_dir() || is_link(&metadata) {
         return Err(format!(
@@ -137,6 +141,7 @@ pub(super) fn linked_profile(root: &Path, id: uuid::Uuid) -> Result<Option<Linke
     Ok(Some(linked))
 }
 
+// Locks the store across manager processes as well as threads.
 pub(super) fn lock_store(root: &Path) -> Result<fs::File, String> {
     private_dir(root)?;
     let file = fs::OpenOptions::new()
