@@ -17,7 +17,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use uuid::Uuid;
 
-const TRAY: &str = "profiles";
+pub(super) const TRAY: &str = "profiles";
 // Verify and decode each installed editor once per refresh, off the AppKit thread.
 type Installed = BTreeMap<Provider, Option<Vec<u8>>>;
 
@@ -43,10 +43,10 @@ pub(super) fn setup(app: &AppHandle, start_hidden: bool) -> Result<(), Box<dyn E
         None,
         None,
     )?;
-    if start_hidden {
-        if let Some(window) = app.get_webview_window("main") {
-            window.hide()?;
-        }
+    // macOS builds start with an invisible workspace, including login and
+    // profile-shortcut launches. Show it only after the menu is ready.
+    if !start_hidden {
+        show_workspace(app);
     }
     refresh(app);
     Ok(())

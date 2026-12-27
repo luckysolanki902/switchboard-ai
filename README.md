@@ -76,7 +76,9 @@ Turn on **Local activity** once to see the last seven days across visible profil
 
 ## macOS menu bar
 
-Open a profile in one click or turn on **Open at Login** directly from the menu or the workspace sidebar.
+Switchboard runs in the macOS menu bar without a Dock icon. Closing the window keeps it available. Choose **Open Switchboard** from the menu bar to bring the dashboard back, or **Quit Switchboard** to exit. If the menu cannot start, Switchboard opens a regular window with a Dock icon so you can still reach it.
+
+Open profiles directly from the menu. Turn on **Open at Login** there or in the workspace sidebar to start with the window hidden.
 
 <p align="center">
   <img src="docs/images/menu-bar.webp" width="395" alt="Illustrated macOS menu with Personal, Work, and Side project groups for Codex and Claude, plus a direct Open at Login checkbox.">
