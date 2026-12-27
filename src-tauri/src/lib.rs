@@ -7,6 +7,8 @@ use std::{
 use uuid::Uuid;
 
 #[cfg(target_os = "macos")]
+mod claude_history;
+#[cfg(target_os = "macos")]
 mod editor_launch;
 #[cfg(target_os = "macos")]
 mod legacy;
@@ -14,6 +16,8 @@ mod legacy;
 mod mac_original;
 #[cfg(target_os = "macos")]
 mod mac_spawn;
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+mod profile_dirs;
 mod store;
 mod subscriptions;
 #[cfg(target_os = "macos")]
@@ -596,6 +600,12 @@ fn prepare_native_command(
             return linked_native_command(profile.provider, executable, &linked);
         }
     }
+    if profile.provider == Provider::Claude {
+        let (data, config) = profile_dirs::claude(root, profile.id, true)?;
+        let mut command = profile_command(executable, &data);
+        command.env("CLAUDE_CONFIG_DIR", config);
+        return Ok(command);
+    }
     let profiles_dir = root.join("native-profiles");
     private_dir(&profiles_dir)?;
     let base = profiles_dir.join(profile.id.to_string());
@@ -619,12 +629,7 @@ fn prepare_native_command(
                 .env("CODEX_HOME", home)
                 .env("CODEX_ELECTRON_USER_DATA_PATH", &data);
         }
-        Provider::Claude => {
-            let config = base.join("claude-code");
-            private_dir(&config)?;
-            command.env("CLAUDE_CONFIG_DIR", config);
-        }
-        Provider::Antigravity | Provider::Cursor => return Err("Unsupported editor launch.".into()),
+        _ => return Err("Unsupported profile launch.".into()),
     }
     Ok(command)
 }
@@ -1223,6 +1228,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_profiles,
+            #[cfg(target_os = "macos")]
+            claude_history::claude_history,
             usage::local_usage,
             usage::reporting::claude_reporting_command,
             usage::reporting::start_reporting_session,

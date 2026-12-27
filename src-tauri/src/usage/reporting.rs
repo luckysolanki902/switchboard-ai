@@ -217,11 +217,8 @@ mod mac {
                 return Err(UNAVAILABLE.into());
             }
             if store::linked_profile(root, id)?.is_none() {
-                let mut dir = root.to_owned();
-                for part in ["native-profiles", &id.to_string(), "claude-code"] {
-                    dir.push(part);
-                    store::private_dir(&dir)?;
-                }
+                let (_, config) = crate::profile_dirs::claude(root, id, false)?;
+                return Ok(config);
             }
         }
         source_dir(home, root, Provider::Claude, id)
@@ -295,6 +292,27 @@ mod mac {
     mod tests {
         use super::*;
         use std::os::unix::fs::symlink;
+        #[test]
+        fn reporting_does_not_recreate_a_missing_managed_config() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path();
+            let id = Uuid::new_v4();
+            let profile = crate::Profile {
+                id,
+                provider: Provider::Claude,
+                name: "Test".into(),
+                color: "original".into(),
+                archived: false,
+                hidden: false,
+            };
+            store::write(root, &[profile]).unwrap();
+            fs::write(root.join("activity.json"), r#"{"enabled":true}"#).unwrap();
+            let config = config_dir(root, root, Some(id)).unwrap();
+            fs::remove_dir(&config).unwrap();
+            assert!(config_dir(root, root, Some(id)).is_err());
+            assert!(!config.exists());
+        }
+
         fn sample() -> Snapshot {
             parse(br#"{"private":"discard","rate_limits":{"five_hour":{"used_percentage":18.5,"resets_at":2200,"extra":"discard"},"seven_day":{"used_percentage":64,"resets_at":54321}}}"#.as_slice(),1000).unwrap()
         }
