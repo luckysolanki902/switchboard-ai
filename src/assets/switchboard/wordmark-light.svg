@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="326" height="64" viewBox="0 0 326 64">
+  <title>Switchboard AI</title>
+  <g transform="translate(0 12) scale(2.5)">
+    <g fill="#23252A">
+      <rect width="7" height="7" rx="2.1"/>
+      <rect x="9" y="9" width="7" height="7" rx="2.1"/>
+    </g>
+    <g fill="#89909C">
+      <rect x="9" width="7" height="7" rx="2.1"/>
+      <rect y="9" width="7" height="7" rx="2.1"/>
+    </g>
+  </g>
+  <text x="55" y="46" font-family="system-ui, sans-serif" font-size="40" font-weight="600"
+        letter-spacing="-1" textLength="261" lengthAdjust="spacingAndGlyphs" fill="#23252A">Switchboard AI</text>
+</svg>

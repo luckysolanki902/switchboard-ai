@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+  <title>Switchboard AI</title>
+  <g transform="translate(2 2)">
+    <g fill="black">
+      <rect width="6" height="6" rx="1.7999999999999998"/>
+      <rect x="8" y="8" width="6" height="6" rx="1.7999999999999998"/>
+    </g>
+    <g fill="rgba(0,0,0,0.58)">
+      <rect x="8" width="6" height="6" rx="1.7999999999999998"/>
+      <rect y="8" width="6" height="6" rx="1.7999999999999998"/>
+    </g>
+  </g>
+</svg>

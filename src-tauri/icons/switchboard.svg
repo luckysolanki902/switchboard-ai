@@ -1,22 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img">
+  <title>Switchboard AI · Graphite</title>
   <defs>
-    <linearGradient id="background" x2="0.82" y2="1">
-      <stop stop-color="#149F92"/>
-      <stop offset="1" stop-color="#07574F"/>
+    <linearGradient id="plate" x2="0.31" y2="1">
+      <stop offset="0" stop-color="#50525B"/>
+      <stop offset="0.5" stop-color="#28292F"/>
+      <stop offset="1" stop-color="#111215"/>
     </linearGradient>
-    <linearGradient id="edge" x2="0" y2="1">
-      <stop stop-color="#B3FFF2" stop-opacity=".55"/>
-      <stop offset="1" stop-color="#053F3A" stop-opacity=".45"/>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".50"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#0C1128" stop-opacity=".29"/>
     </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/>
+      <stop offset="0.3333333333333333" stop-color="#FFFFFF" stop-opacity=".24"/>
+      <stop offset="0.6666666666666666" stop-color="#FFFFFF" stop-opacity=".02"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".24"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.28" cy="-0.15" r="0.84">
+      <stop stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="reflection" cx="0.84" cy="1.22" r="0.67">
+      <stop stop-color="#C8D5FF" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#C8D5FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silver" x2="0.16" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.5" stop-color="#F7F9FF"/>
+      <stop offset="1" stop-color="#CDD3DF"/>
+    </linearGradient>
+    <linearGradient id="slate" x2="0.16" y2="1">
+      <stop offset="0" stop-color="#B3BAC9"/>
+      <stop offset="0.5" stop-color="#929AAA"/>
+      <stop offset="1" stop-color="#707989"/>
+    </linearGradient>
+    <filter id="cast" x="-70%" y="-70%" width="240%" height="240%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="15"/>
+    </filter>
+    <filter id="tight" x="-70%" y="-70%" width="240%" height="240%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <path id="base" d="M -168 -413
+      L 168 -413
+      C 247.38 -413 321.77 -423.38 372.57 -372.57
+      C 423.38 -321.77 413 -247.38 413 -168
+      L 413 168
+      C 413 247.38 423.38 321.77 372.57 372.57
+      C 321.77 423.38 247.38 413 168 413
+      L -168 413
+      C -247.38 413 -321.77 423.38 -372.57 372.57
+      C -423.38 321.77 -413 247.38 -413 168
+      L -413 -168
+      C -413 -247.38 -423.38 -321.77 -372.57 -372.57
+      C -321.77 -423.38 -247.38 -413 -168 -413 Z"/>
+    <path id="tile" d="M -44.298 -103.5
+      L 44.3 -103.5
+      C 63.48 -103.5 81.46 -106.01 93.73 -93.73
+      C 106.01 -81.46 103.5 -63.48 103.5 -44.3
+      L 103.5 44.3
+      C 103.5 63.48 106.01 81.46 93.73 93.73
+      C 81.46 106.01 63.48 103.5 44.3 103.5
+      L -44.3 103.5
+      C -63.48 103.5 -81.46 106.01 -93.73 93.73
+      C -106.01 81.46 -103.5 63.48 -103.5 44.3
+      L -103.5 -44.3
+      C -103.5 -63.48 -106.01 -81.46 -93.73 -93.73
+      C -81.46 -106.01 -63.48 -103.5 -44.3 -103.5 Z"/>
+    <g id="key">
+      <use xlink:href="#tile" y="9" fill="#040819" opacity=".44" filter="url(#cast)"/>
+      <use xlink:href="#tile" y="4" fill="#000212" opacity=".29" filter="url(#tight)"/>
+      <use xlink:href="#tile" stroke="url(#glass)" stroke-width="3.4"/>
+    </g>
   </defs>
-  <rect x="98" y="98" width="828" height="828" rx="193" fill="url(#background)"/>
-  <rect x="100" y="100" width="824" height="824" rx="191" fill="none" stroke="url(#edge)" stroke-width="4"/>
-  <g fill="#EDFFF9">
-    <rect x="293" y="293" width="198" height="198" rx="52"/>
-    <rect x="533" y="533" width="198" height="198" rx="52"/>
-  </g>
-  <g fill="#7DDBCF">
-    <rect x="533" y="293" width="198" height="198" rx="52"/>
-    <rect x="293" y="533" width="198" height="198" rx="52"/>
+
+  <g transform="translate(512 512)">
+    <use xlink:href="#base" fill="url(#plate)"/>
+    <use xlink:href="#base" fill="url(#light)"/>
+    <use xlink:href="#base" fill="url(#reflection)"/>
+    <use xlink:href="#base" fill="none" stroke="url(#rim)" stroke-width="5"/>
+
+    <use xlink:href="#key" x="-125" y="-125" fill="url(#silver)"/>
+    <use xlink:href="#key" x="125" y="-125" fill="url(#slate)"/>
+    <use xlink:href="#key" x="-125" y="125" fill="url(#slate)"/>
+    <use xlink:href="#key" x="125" y="125" fill="url(#silver)"/>
   </g>
 </svg>

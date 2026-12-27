@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" width="84" height="84" alt="">
+  <a href="docs/BRANDING.md"><img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="Switchboard AI brand assets"></a>
   <h1>Switchboard AI</h1>
   <p>A desktop profile manager for <strong>Codex</strong>, <strong>Claude Desktop</strong> and, on macOS, <strong>Antigravity</strong> and <strong>Grok Build</strong>.</p>
   <p><a href="#install-with-codex-or-claude">Install with Codex or Claude</a> · <a href="#build-from-source">Build from source</a> · <a href="#usage-resets-and-subscription-expiry">Usage and resets</a> · <a href="#platform-support">Platform support</a> · <a href="docs/TESTING.md">Testing</a></p>
@@ -172,4 +172,4 @@ On macOS, **Grok Build** also recognizes an upgraded `Cursor.app`. **Antigravity
 
 On macOS, Switchboard verifies the vendor bundle before launch. It can bring an original process it started back to the foreground after a restart when its recorded process identity still matches. Vendor apps control sign-in, credential stores, and which windows receive callbacks. The [compatibility test plan](docs/TESTING.md) documents the fixture coverage and the steps required before publishing signed installers.
 
-<sub>Built with Tauri, Rust, and TypeScript. Switchboard AI is an independent project. All product names and logos belong to their respective owners.</sub>
+<sub>Built with Tauri, Rust, and TypeScript. <a href="docs/BRANDING.md">Switchboard AI logos and icons</a> · Switchboard AI is an independent project. All product names and logos belong to their respective owners.</sub>

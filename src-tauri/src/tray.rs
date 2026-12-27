@@ -10,7 +10,6 @@ use objc2::{msg_send, runtime::NSObjectProtocol, sel};
 use objc2_app_kit::NSMenu;
 use std::{collections::BTreeMap, error::Error};
 use tauri::{
-    image::Image,
     tray::{TrayIcon, TrayIconBuilder},
     AppHandle, Emitter, Manager,
 };
@@ -31,7 +30,7 @@ pub(super) fn setup(app: &AppHandle, start_hidden: bool) -> Result<(), Box<dyn E
     app.manage(MenuRefresh::default());
     app.manage(LoginUpdate::default());
     let tray = TrayIconBuilder::with_id(TRAY)
-        .icon_templated(tray_mark())
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("Switchboard AI")
         .on_menu_event(|app, event| handle_event(app, event.id().as_ref()))
         .build(app)?;
@@ -50,22 +49,6 @@ pub(super) fn setup(app: &AppHandle, start_hidden: bool) -> Result<(), Box<dyn E
     }
     refresh(app);
     Ok(())
-}
-
-fn tray_mark() -> Image<'static> {
-    let mut rgba = vec![0; 18 * 18 * 4];
-    for (offset_x, offset_y, alpha) in [(2, 2, 255), (10, 2, 140), (2, 10, 140), (10, 10, 255)] {
-        for y in 0..6 {
-            for x in 0..6 {
-                if (x == 0 || x == 5) && (y == 0 || y == 5) {
-                    continue;
-                }
-                let index = ((offset_y + y) * 18 + offset_x + x) * 4;
-                rgba[index + 3] = alpha;
-            }
-        }
-    }
-    Image::new_owned(rgba, 18, 18)
 }
 
 pub(super) fn refresh(app: &AppHandle) {
