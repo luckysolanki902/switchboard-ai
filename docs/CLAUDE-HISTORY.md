@@ -6,6 +6,14 @@ A profile has a stable ID. Switchboard uses that ID for the Claude Desktop data 
 
 Use the original profile and verify the Claude account and workspace. In Code, check the session filters and [archived sessions](https://code.claude.com/docs/en/desktop) before attempting recovery. This feature cannot verify which account is signed in.
 
+## Check a profile without interrupting work
+
+Choose **Troubleshooting** at the bottom of the dashboard sidebar, or **?** in the toolbar if the sidebar is collapsed. Select the saved Claude profile. This works with **Local activity** off.
+
+- **Backups** counts local backup files for the profile’s current account and workspace folders. **Matching Desktop records** counts those with a corresponding Desktop entry. The check looks at file names and metadata. It does not read the conversation, validate its transcript or verify visibility in Claude.
+- If entries match but appear missing, finish your work, quit Claude, then reopen the same saved profile from Switchboard. Check Code and Archived. You can stay signed in.
+- Use **Check again** to refresh the status. Backup and restore are disabled while Claude Desktop is running. Opening Troubleshooting never starts or stops Claude.
+
 ## Make a local backup
 
 1. Finish your work and quit Claude Desktop. Stop any terminal work using that profile before making changes.

@@ -124,7 +124,8 @@ h3 { font-size: 14px; }
 .toolbar .section-title { color: var(--secondary); font-size: 13px; font-weight: 450; letter-spacing: normal; }
 .toolbar .section-title::before { content: '/'; margin: 0 9px 0 1px; opacity: .55; }
 @media (max-width: 760px) { .toolbar .section-title { display: none; } }
-.toolbar .sidebar-toggle, .collapsed .sidebar { display: none; }
+.toolbar .sidebar-toggle, .toolbar [data-troubleshoot], .collapsed .sidebar { display: none; }
+.collapsed .toolbar [data-troubleshoot] { display: inline-flex; }
 .collapsed .toolbar .sidebar-toggle { display: inline-flex; }
 .mac .collapsed .toolbar { padding-left: 94px; }
 .button, .icon-button, summary {

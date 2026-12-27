@@ -18,6 +18,8 @@ Run the manager CI on native hosted runners, then test an isolated interactive m
 
 1. Build and install the app bundle under a distinct identity in a disposable macOS user. Check cold startup, the tray icon, grouped profile rows, show/hide, window close/reopen, Settings, and Quit. Check that the menu shows the Claude and Codex logos for both existing apps and newly created profiles, including on macOS 27.
 2. Enable Open at Login, verify the OS registration points at the installed bundle, then sign out and back in to the disposable user. Verify the menu appears with the workspace hidden. Disable the preference and repeat login to confirm the registration was removed.
+3. Check that Switchboard stays out of the Dock with the workspace open, minimized or closed. Use **Open Switchboard** to show the workspace and verify that opening the installed bundle again reuses the same process. If menu setup fails, the window and Dock icon must remain available.
+4. In **Troubleshooting**, test one and multiple Claude profiles with Local activity off. Confirm the counts follow the selection, updating the status makes no writes and backup and restore stay disabled while Claude is running. Collapse the sidebar and repeat with the **?** button in the toolbar.
 
 ## Current evidence
 

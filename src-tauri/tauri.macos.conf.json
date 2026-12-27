@@ -4,6 +4,8 @@
     "windows": [
       {
         "title": "Switchboard AI",
+        "visible": false,
+        "focus": false,
         "width": 970,
         "height": 654,
         "minWidth": 720,

@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 const HEADER_LIMIT: usize = 2 << 20;
 const LOG_LIMIT: usize = 128 << 20;
+const BACKUP_LIMIT: usize = HEADER_LIMIT + 1 + LOG_LIMIT;
 const SCOPE_ERROR: &str = "Use one Claude account and workspace per profile. Open Code in the original profile first, then quit Claude.";
 const BUSY: &str = "Finish your work and quit Claude before using session history.";
 const UNAVAILABLE: &str =
@@ -34,6 +35,13 @@ pub(super) struct Counts {
     saved: usize,
     skipped: usize,
     conflicts: usize,
+}
+
+#[derive(Default, Serialize, Debug)]
+pub(super) struct HistoryStatus {
+    running: bool,
+    backups: usize,
+    matching: usize,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -132,6 +140,14 @@ fn sole_scope(dir: &Path) -> Result<Uuid, ()> {
     }
     selected.ok_or(())
 }
+fn eligible_file(info: &fs::Metadata, cap: usize) -> bool {
+    info.is_file()
+        && info.nlink() == 1
+        && info.uid() == unsafe { libc::geteuid() }
+        && info.len() > 0
+        && info.len() <= cap as u64
+}
+
 fn read(path: &Path, cap: usize) -> Result<Vec<u8>, ()> {
     let file = fs::OpenOptions::new()
         .read(true)
@@ -139,12 +155,7 @@ fn read(path: &Path, cap: usize) -> Result<Vec<u8>, ()> {
         .open(path)
         .map_err(|_| ())?;
     let info = file.metadata().map_err(|_| ())?;
-    if !info.is_file()
-        || info.nlink() != 1
-        || info.uid() != unsafe { libc::geteuid() }
-        || info.len() == 0
-        || info.len() > cap as u64
-    {
+    if !eligible_file(&info, cap) {
         return Err(());
     }
     let mut buf = Vec::new();
@@ -214,7 +225,17 @@ enum Outcome {
 }
 
 impl Locations {
-    fn open(root: &Path, profile: Uuid, op: Operation) -> Result<Self, &'static str> {
+    // None means a valid profile and workspace with no backup directory yet.
+    fn open(root: &Path, profile: Uuid, op: Operation) -> Result<Option<Self>, &'static str> {
+        if profile.get_version_num() != 4
+            || !safe_dir(root)
+            || !store::read(root).map_err(|_| UNAVAILABLE)?.iter().any(|p| {
+                p.provider == Provider::Claude && p.id == profile && !p.archived && !p.hidden
+            })
+            || !absent(&store::link_path(root, profile))
+        {
+            return Err(UNAVAILABLE);
+        }
         let native = child(root, "native-profiles", false).map_err(|_| UNAVAILABLE)?;
         let base = child(&native, &profile.to_string(), false).map_err(|_| UNAVAILABLE)?;
         let code = child(&base, "claude-code", false).map_err(|_| UNAVAILABLE)?;
@@ -235,20 +256,20 @@ impl Locations {
             scope[1].to_string(),
         ] {
             if !create && absent(&backups.join(&name)) {
-                return Err("No backup for this profile and Claude workspace.");
+                return Ok(None);
             }
             backups = child(&backups, &name, create).map_err(|_| IO_ERROR)?;
             if backups.symlink_metadata().map_err(|_| IO_ERROR)?.mode() & 0o077 != 0 {
                 return Err(IO_ERROR);
             }
         }
-        Ok(Self {
+        Ok(Some(Self {
             profile,
             scope,
             catalog,
             code,
             backups,
-        })
+        }))
     }
     fn transcript(&self, r: &Record, create: bool) -> Result<PathBuf, ()> {
         let projects = child(&self.code, "projects", create)?;
@@ -293,7 +314,7 @@ impl Locations {
         let path = self.backups.join(format!("{id}.backup"));
         let replace = !absent(&path);
         if replace {
-            let bytes = read(&path, LOG_LIMIT + HEADER_LIMIT + 1)?;
+            let bytes = read(&path, BACKUP_LIMIT)?;
             let (prior, old) = self.unpack(id, &bytes)?;
             if !prior.same_session(&record) || !log.starts_with(old) {
                 return Ok(Outcome::Conflict);
@@ -312,10 +333,7 @@ impl Locations {
         Ok(Outcome::Saved)
     }
     fn restore(&self, id: Uuid) -> Result<Outcome, ()> {
-        let bytes = read(
-            &self.backups.join(format!("{id}.backup")),
-            LOG_LIMIT + HEADER_LIMIT + 1,
-        )?;
+        let bytes = read(&self.backups.join(format!("{id}.backup")), BACKUP_LIMIT)?;
         let (record, log) = self.unpack(id, &bytes)?;
         let index = self.catalog.join(format!("local_{id}.json"));
         let missing = absent(&index);
@@ -352,6 +370,58 @@ fn claude_running() -> bool {
     !NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle).is_empty()
 }
 
+fn plausible_file(path: &Path, cap: usize) -> Result<bool, &'static str> {
+    match path.symlink_metadata() {
+        Ok(info) => Ok(eligible_file(&info, cap)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(IO_ERROR),
+    }
+}
+
+// Only compare names and metadata. Matching files are not proof of a
+// readable transcript or a session that Claude has displayed.
+fn status(root: &Path, id: Uuid, running: bool) -> Result<HistoryStatus, &'static str> {
+    let mut result = HistoryStatus {
+        running,
+        ..Default::default()
+    };
+    let Some(locations) = Locations::open(root, id, Operation::Restore)? else {
+        return Ok(result);
+    };
+    for item in fs::read_dir(&locations.backups).map_err(|_| IO_ERROR)? {
+        let item = item.map_err(|_| IO_ERROR)?;
+        let Some(session) = item
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_suffix(".backup"))
+            .and_then(uuid)
+        else {
+            continue;
+        };
+        if plausible_file(&item.path(), BACKUP_LIMIT)? {
+            result.backups += 1;
+            let entry = locations.catalog.join(format!("local_{session}.json"));
+            if plausible_file(&entry, HEADER_LIMIT)? {
+                result.matching += 1;
+            }
+        }
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub(super) async fn claude_history_status(
+    app: tauri::AppHandle,
+    id: Uuid,
+) -> Result<HistoryStatus, String> {
+    // A read-only snapshot must not create a store lock or change permissions.
+    let root = store::root(&app).map_err(|_| IO_ERROR)?;
+    tauri::async_runtime::spawn_blocking(move || status(&root, id, claude_running()))
+        .await
+        .map_err(|_| IO_ERROR)?
+        .map_err(str::to_owned)
+}
+
 fn transfer(
     root: &Path,
     id: Uuid,
@@ -361,16 +431,8 @@ fn transfer(
     if running() {
         return Err(BUSY);
     }
-    if id.get_version_num() != 4
-        || !store::read(root)
-            .map_err(|_| UNAVAILABLE)?
-            .iter()
-            .any(|p| p.provider == Provider::Claude && p.id == id && !p.archived && !p.hidden)
-        || !absent(&store::link_path(root, id))
-    {
-        return Err(UNAVAILABLE);
-    }
-    let locations = Locations::open(root, id, op)?;
+    let locations =
+        Locations::open(root, id, op)?.ok_or("No backup for this profile and Claude workspace.")?;
     let (folder, prefix, suffix) = match op {
         Operation::Backup => (&locations.catalog, "local_", ".json"),
         Operation::Restore => (&locations.backups, "", ".backup"),
@@ -497,6 +559,94 @@ mod tests {
         fn run(&self, op: Operation) -> Counts {
             transfer(self.root.path(), self.profile, op, || false).unwrap()
         }
+        fn status(&self) -> HistoryStatus {
+            status(self.root.path(), self.profile, true).unwrap()
+        }
+    }
+
+    #[test]
+    fn status_is_available_while_running_and_never_initializes_a_store() {
+        let f = Fixture::new();
+        let result = f.status();
+        assert!(result.running);
+        assert_eq!((result.backups, result.matching), (0, 0));
+        for name in ["claude-history", "profiles.lock"] {
+            assert!(!f.root.path().join(name).exists());
+        }
+        let second = f
+            .index
+            .parent()
+            .unwrap()
+            .with_file_name(Uuid::new_v4().to_string());
+        fs::create_dir(second).unwrap();
+        assert_eq!(
+            status(f.root.path(), f.profile, false).unwrap_err(),
+            SCOPE_ERROR
+        );
+    }
+
+    #[test]
+    fn status_counts_matching_desktop_filenames_even_without_a_transcript() {
+        let f = Fixture::new();
+        assert_eq!(f.run(Backup).saved, 1);
+        fs::remove_file(&f.log).unwrap();
+        fs::write(&f.index, "opaque").unwrap();
+        fs::write(&f.backup, "opaque").unwrap();
+        let result = f.status();
+        assert_eq!((result.backups, result.matching), (1, 1));
+        fs::remove_file(&f.index).unwrap();
+        let result = status(f.root.path(), f.profile, false).unwrap();
+        assert!(!result.running);
+        assert_eq!((result.backups, result.matching), (1, 0));
+        assert!(!f.index.exists());
+    }
+
+    #[test]
+    fn status_is_scoped_to_a_visible_unlinked_profile_even_with_the_same_name() {
+        let f = Fixture::new();
+        let root = f.root.path();
+        assert_eq!(f.run(Backup).saved, 1);
+        let mut profiles = store::read(root).unwrap();
+        let mut other = profiles[0].clone();
+        other.id = Uuid::new_v4();
+        let other_id = other.id;
+        profiles.push(other);
+        store::write(root, &profiles).unwrap();
+        let native = root.join("native-profiles");
+        fs::rename(
+            native.join(f.profile.to_string()),
+            native.join(other_id.to_string()),
+        )
+        .unwrap();
+        let result = status(root, other_id, true).unwrap();
+        assert_eq!((result.backups, result.matching), (0, 0));
+        profiles[1].hidden = true;
+        store::write(root, &profiles).unwrap();
+        assert_eq!(status(root, other_id, true).unwrap_err(), UNAVAILABLE);
+        profiles[1].hidden = false;
+        store::write(root, &profiles).unwrap();
+        let link = store::link_path(root, other_id);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        fs::write(link, "{}").unwrap();
+        assert_eq!(status(root, other_id, true).unwrap_err(), UNAVAILABLE);
+    }
+
+    #[test]
+    fn status_ignores_links_empty_files_and_unrecognized_backup_names() {
+        let f = Fixture::new();
+        assert_eq!(f.run(Backup).saved, 1);
+        let folder = f.backup.parent().unwrap();
+        let name = || folder.join(format!("{}.backup", Uuid::new_v4()));
+        fs::write(name(), "").unwrap();
+        fs::write(folder.join("invalid.backup"), "data").unwrap();
+        let target = folder.join("link-target");
+        fs::write(&target, "data").unwrap();
+        symlink(&target, name()).unwrap();
+        fs::hard_link(&target, name()).unwrap();
+        fs::remove_file(&f.index).unwrap();
+        symlink(&target, &f.index).unwrap();
+        let result = f.status();
+        assert_eq!((result.backups, result.matching), (1, 0));
     }
 
     #[test]

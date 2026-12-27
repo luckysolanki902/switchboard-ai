@@ -100,6 +100,7 @@ const icons = {
   show: '<path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/>',
   archive: '<rect x="2.5" y="4" width="19" height="4.5" rx="1.5"/><path d="M4.5 9v9a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9m-10 4h5"/>',
   history: '<path d="M3 4v6h6M3 10a9 9 0 1 1 1 6m8-9v5l3 2"/>',
+  help: '<circle cx="12" cy="12" r="9.25"/><path d="M9.3 9a2.75 2.75 0 1 1 4.1 2.4c-.9.55-1.4 1-1.4 2.1M12 17h.01"/>',
   search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   power: '<path d="M12 2v10M6.3 5.8a9 9 0 1 0 11.4 0"/>',
@@ -222,6 +223,7 @@ function sidebar() {
       }).join('')}
     </nav>
     <footer>
+      ${mac ? `<button class="login-control" data-troubleshoot aria-haspopup="dialog" ${loading ? 'disabled' : ''}>${icon('help')} Troubleshooting</button>` : ''}
       <button class="login-control" id="activity-toggle" role="switch" aria-checked="${activityEnabled}" title="Read local usage records for visible profiles" ${loading ? 'disabled' : ''}>${icon('chart')} Local activity<span class="login-track"></span></button>
       ${loginEnabled === null ? '' : `<button class="login-control" id="login-toggle" role="switch" aria-checked="${loginEnabled}">${icon('power')} Open at Login<span class="login-track"></span></button>`}
     </footer>
@@ -267,6 +269,7 @@ function render(refresh = false) {
       <header class="toolbar" ${drag}>
         ${sidebarToggle()}
         <h1 ${drag}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Switchboard AI${!filter && view === 'active' ? '' : `<span class="section-title">${title}</span>`}</h1>
+        ${mac ? `<button class="icon-button" data-troubleshoot aria-haspopup="dialog" aria-label="Troubleshooting" title="Troubleshooting" ${loading ? 'disabled' : ''}>${icon('help')}</button>` : ''}
         <button id="refresh-apps" class="icon-button" aria-label="Refresh apps and usage" title="Refresh apps and usage" ${loading ? 'disabled' : ''}>${icon('refresh')}</button>
         ${view === 'active' && canAdd ? `<button class="button primary new-profile" data-add="${canAdd}" title="New profile">${icon('plus')} New profile</button>` : ''}
       </header>
@@ -313,6 +316,16 @@ function render(refresh = false) {
     searchRows();
   }
   el<HTMLElement>('.content').scrollTop = oldScroll;
+  app.querySelectorAll<HTMLButtonElement>('[data-troubleshoot]').forEach(button => {
+    button.onclick = () => {
+      if (busy) return;
+      const options = profiles.filter(supportsHistory);
+      openHistory(app, options, selected, async () => {
+        await flushMenuProfiles();
+        el<HTMLButtonElement>(collapsed ? '.toolbar [data-troubleshoot]' : '.sidebar [data-troubleshoot]')?.focus();
+      }, true);
+    };
+  });
   app.querySelectorAll<HTMLButtonElement>('#activity-toggle, #enable-activity').forEach(button => {
     button.onclick = () => void operate(button, async () => {
       activityEnabled = await invoke<boolean>('set_activity_enabled', { enabled: !activityEnabled });
@@ -441,7 +454,7 @@ app.addEventListener('click', event => {
     openEditor(profile.provider, profile);
   } else if (action === 'history' && supportsHistory(profile)) {
     button.closest('details')?.removeAttribute('open');
-    openHistory(app, profile, async () => {
+    openHistory(app, [profile], profile.id, async () => {
       await flushMenuProfiles();
       const summary = el<HTMLElement>(`.profile-row[data-key="${CSS.escape(profile.id)}"] summary`);
       (summary ?? el('nav button[aria-pressed="true"]'))?.focus({ preventScroll: true });

@@ -1183,12 +1183,13 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder
+        .activate_ignoring_other_apps(false)
         .manage(mac_original::OriginalApps::default())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--menu-bar"]),
         ));
-    builder
+    let app = builder
         .setup(|app| {
             let mut args = std::env::args().skip(1);
             let mode = args.next();
@@ -1207,6 +1208,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let Err(error) = tray::setup(app.handle(), mode.as_deref() == Some("--menu-bar")) {
                 eprintln!("Could not initialize the menu bar: {error}");
+                // Without a working menu, keep the workspace reachable via the Dock.
+                app.remove_tray_by_id(tray::TRAY);
+                app.set_activation_policy(tauri::ActivationPolicy::Regular);
+                tray::show_workspace(app.handle());
             }
             Ok(())
         })
@@ -1214,7 +1219,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 use tauri::Manager;
-                if window.app_handle().tray_by_id("profiles").is_some() && window.hide().is_ok() {
+                if window.app_handle().tray_by_id(tray::TRAY).is_some() && window.hide().is_ok() {
                     api.prevent_close();
                 }
             }
@@ -1230,6 +1235,8 @@ pub fn run() {
             list_profiles,
             #[cfg(target_os = "macos")]
             claude_history::claude_history,
+            #[cfg(target_os = "macos")]
+            claude_history::claude_history_status,
             usage::local_usage,
             usage::reporting::claude_reporting_command,
             usage::reporting::start_reporting_session,
@@ -1253,19 +1260,23 @@ pub fn run() {
             set_login_enabled
         ])
         .build(context)
-        .expect("error while building Switchboard AI")
-        .run(|app, event| {
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen {
-                has_visible_windows: false,
-                ..
-            } = event
-            {
-                tray::show_workspace(app);
-            }
-            #[cfg(not(target_os = "macos"))]
-            let _ = (app, event);
-        });
+        .expect("error while building Switchboard AI");
+    // LSUIElement covers launch. Set the runtime policy before the event loop
+    // starts as well, so opening the workspace never adds an application tile.
+    #[cfg(target_os = "macos")]
+    let app = {
+        let mut app = app;
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        app
+    };
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            tray::show_workspace(app);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }
 #[cfg(all(test, target_os = "macos"))]
 mod mac_launch_tests;
