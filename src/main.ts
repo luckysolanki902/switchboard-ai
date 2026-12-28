@@ -268,7 +268,7 @@ function render(refresh = false) {
     <div class="surface"><main class="workspace">
       <header class="toolbar" ${drag}>
         ${sidebarToggle()}
-        <h1 ${drag}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Switchboard AI${!filter && view === 'active' ? '' : `<span class="section-title">${title}</span>`}</h1>
+        <h1 ${drag}><span class="mark" aria-hidden="true"></span>Switchboard AI${!filter && view === 'active' ? '' : `<span class="section-title">${title}</span>`}</h1>
         ${mac ? `<button class="icon-button" data-troubleshoot aria-haspopup="dialog" aria-label="Troubleshooting" title="Troubleshooting" ${loading ? 'disabled' : ''}>${icon('help')}</button>` : ''}
         <button id="refresh-apps" class="icon-button" aria-label="Refresh apps and usage" title="Refresh apps and usage" ${loading ? 'disabled' : ''}>${icon('refresh')}</button>
         ${view === 'active' && canAdd ? `<button class="button primary new-profile" data-add="${canAdd}" title="New profile">${icon('plus')} New profile</button>` : ''}
